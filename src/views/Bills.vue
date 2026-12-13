@@ -326,7 +326,7 @@
                 <td v-if="ledgerStore.hasMultipleMembers" class="py-2 px-3 whitespace-nowrap">
                   <div class="flex items-center gap-1.5">
                     <img
-                      :src="getMemberAvatar(item.member)"
+                      :src="item.avatar || getMemberAvatar(item.member)"
                       :alt="item.member"
                       class="w-5 h-5 rounded-full object-cover border border-outline-variant/30"
                     />
@@ -384,7 +384,7 @@
                       class="p-1 rounded text-on-surface-variant hover:text-primary hover:bg-surface-container transition-all cursor-pointer"
                       title="编辑详情"
                       type="button"
-                      @click="openDetail(item)"
+                      @click="openEditDialog(item)"
                     >
                       <span class="material-symbols-outlined text-sm">edit</span>
                     </button>
@@ -635,7 +635,7 @@
         <div class="px-5 py-3.5 bg-surface-container-low flex items-center justify-between border-b border-surface-container">
           <div class="flex items-center gap-2">
             <span class="material-symbols-outlined text-primary text-xl">edit_note</span>
-            <h2 class="font-headline-sm text-headline-sm text-on-surface font-bold">新增收支账目</h2>
+            <h2 class="font-headline-sm text-headline-sm text-on-surface font-bold">{{ editingBillId ? '编辑收支账目' : '新增收支账目' }}</h2>
           </div>
           <button class="text-on-surface-variant hover:text-on-surface transition-colors p-1 cursor-pointer" type="button" @click="addDialog = false">
             <span class="material-symbols-outlined text-xl">close</span>
@@ -725,7 +725,18 @@
             />
           </div>
 
+          <!-- 记账时间 -->
+          <div class="flex flex-col gap-1">
+            <label class="font-label-sm text-label-sm text-on-surface-variant">记账时间</label>
+            <input
+              v-model="newForm.occurredAt"
+              class="w-full h-10 px-3 bg-surface-container-low text-on-surface rounded-xl font-amount-table text-body-sm focus:outline-none focus:ring-2 focus:ring-primary/20 border border-surface-container"
+              type="datetime-local"
+            />
+          </div>
+
           <p v-if="formError" role="alert" class="text-red-600 text-sm">{{ formError }}</p>
+          <p v-if="editingBillId && editingOriginalAccountHint" class="text-xs text-on-surface-variant">{{ editingOriginalAccountHint }}</p>
           <router-link v-if="!accounts.length" to="/settings" class="text-primary text-sm">暂无支付方式，前往设置添加</router-link>
           <!-- 支付账户 -->
           <div class="flex flex-col gap-1">
@@ -764,7 +775,7 @@
             :disabled="savingBill"
             @click="submitNewBill"
           >
-            {{ savingBill ? '保存中…' : '确认记入账本' }}
+            {{ savingBill ? '保存中…' : (editingBillId ? '保存修改' : '确认记入账本') }}
           </button>
         </div>
       </div>
@@ -821,7 +832,7 @@
             <div class="flex flex-col gap-0.5" v-if="ledgerStore.hasMultipleMembers">
               <span class="font-label-sm text-on-surface-variant">家庭成员</span>
               <div class="flex items-center gap-1.5 mt-0.5">
-                <img :src="getMemberAvatar(activeBill.member)" class="w-4 h-4 rounded-full object-cover" />
+                <img :src="activeBill.avatar || getMemberAvatar(activeBill.member)" class="w-4 h-4 rounded-full object-cover" />
                 <span class="font-medium text-on-surface">{{ activeBill.member }}</span>
               </div>
             </div>
@@ -836,6 +847,24 @@
             <div class="flex flex-col gap-0.5">
               <span class="font-label-sm text-on-surface-variant">所属账本</span>
               <span class="font-medium text-on-surface">{{ ledgerStore.currentLedger }} · 收支台账</span>
+            </div>
+          </div>
+
+          <!-- 真实票据凭证原图预览（鉴权 Blob URL） -->
+          <div v-if="activeBill.attachment" class="flex flex-col gap-1.5">
+            <span class="font-label-sm text-on-surface font-bold flex items-center justify-between">
+              <span>票据原图凭证</span>
+              <span class="text-on-surface-variant font-mono font-normal">{{ activeBill.attachment.original_name || 'receipt' }}</span>
+            </span>
+            <div class="rounded-xl border border-surface-container bg-surface-container-low p-2 flex items-center justify-center min-h-[140px]">
+              <span v-if="detailAttachmentLoading" class="text-xs text-on-surface-variant">正在加载加密票据原图...</span>
+              <img
+                v-else-if="detailAttachmentUrl"
+                :src="detailAttachmentUrl"
+                :alt="activeBill.attachment.original_name || '票据凭证'"
+                class="max-h-[260px] w-auto object-contain rounded-lg"
+              />
+              <span v-else class="text-xs text-error">{{ detailAttachmentError || '无法预览凭证图像' }}</span>
             </div>
           </div>
 
@@ -882,6 +911,13 @@
           </button>
           <div class="flex items-center gap-2">
             <button
+              class="px-3.5 py-1.5 rounded-xl bg-surface-container-high text-on-surface hover:bg-surface-container font-label-md text-xs cursor-pointer"
+              type="button"
+              @click="editActiveBill"
+            >
+              编辑此单
+            </button>
+            <button
               class="px-3.5 py-1.5 rounded-xl text-on-surface-variant hover:text-on-surface font-label-md text-xs cursor-pointer"
               type="button"
               @click="detailDialog = false"
@@ -913,7 +949,8 @@
 
 <script setup lang="ts">
 import { ref, computed, reactive, watch, onMounted, onUnmounted } from 'vue'
-import { transactionApi, localDateTime, type TransactionRecord } from '../api/transaction'
+import { transactionApi, localDateTime, type TransactionPayload, type TransactionRecord } from '../api/transaction'
+import { ocrApi } from '../api/ocr'
 import { categoryApi, flattenLeaves } from '../api/category'
 import { accountApi } from '../api/account'
 import { useAuthStore } from '../stores/auth'
@@ -939,11 +976,17 @@ interface BillDetailItem {
   subCategory?: string
   date: string // YYYY-MM-DD
   time: string
+  occurredAt: string
+  categoryId: number | null
+  accountId: number | null
+  createdBy: number
+  avatar?: string
   member: string
   amount: number
-  type: '收入' | '支出' | '转账'
+  type: '收入' | '支出'
   account: string
   voucher?: string
+  attachment?: { id: number; original_name: string | null; mime_type: string | null } | null
   icon?: string
   remark?: string
   subItems?: SubItem[]
@@ -956,10 +999,9 @@ const selectedPeriod = ref('本月')
 const typeOptions = [
   { label: '全部类型', value: 'all' as const },
   { label: '支出', value: '支出' as const },
-  { label: '收入', value: '收入' as const },
-  { label: '转账', value: '转账' as const }
+  { label: '收入', value: '收入' as const }
 ]
-const filterType = ref<'all' | '支出' | '收入' | '转账'>('all')
+const filterType = ref<'all' | '支出' | '收入'>('all')
 
 const selectedCategory = ref('全部分类')
 const selectedMember = ref('全部')
@@ -975,17 +1017,29 @@ const selectedRowIds = ref<string[]>([])
 // 详细弹窗控制
 const detailDialog = ref(false)
 const activeBill = ref<BillDetailItem | null>(null)
+const detailAttachmentUrl = ref<string | null>(null)
+const detailAttachmentLoading = ref(false)
+const detailAttachmentError = ref('')
+function revokeDetailAttachment() {
+  if (detailAttachmentUrl.value) {
+    URL.revokeObjectURL(detailAttachmentUrl.value)
+    detailAttachmentUrl.value = null
+  }
+}
 
-// 新增账目弹窗
+// 新增/编辑账目弹窗
 const addDialog = ref(false)
+const editingBillId = ref<number | null>(null)
+const editingOriginalAccountHint = ref('')
 const newForm = reactive({
-  type: '支出' as '支出' | '收入' | '转账',
+  type: '支出' as '支出' | '收入',
   amount: '',
   title: '',
   category: '',
   member: '林知栖',
   account: '',
-  remark: ''
+  remark: '',
+  occurredAt: ''
 })
 
 // Toast 状态
@@ -1010,8 +1064,10 @@ function mapBill(t: TransactionRecord): BillDetailItem {
   return { id: String(t.id), title: t.merchant || t.note || t.category?.name || '收支记录',
     category: groups.value.find(g => g.id === t.category?.parent_id)?.name || t.category?.name || '未分类',
     subCategory: t.category?.name, date: date.slice(0, 10), time: date.slice(11, 16),
+    occurredAt: date.slice(0, 19), categoryId: t.category_id ?? null, accountId: t.account_id ?? null,
+    createdBy: t.created_by, avatar: t.creator?.avatar || undefined,
     member: t.creator?.name || '未知用户', amount: Number(t.amount), type: t.type === 'income' ? '收入' : '支出',
-    account: t.account?.name || '已删除', remark: t.note || '', voucher: '无附件' }
+    account: t.account?.name || '已删除', remark: t.note || '', voucher: t.attachments?.[0] ? (t.source === 'ocr' ? 'OCR票据' : '凭证附件') : '', attachment: t.attachments?.[0] ? { id: t.attachments[0].id, original_name: t.attachments[0].original_name, mime_type: t.attachments[0].mime_type } : null }
 }
 async function loadBills() {
   const version = ++loadVersion, ledgerId = ledgerStore.currentLedgerId
@@ -1035,9 +1091,14 @@ async function initialize() {
   await loadBills()
 }
 onMounted(() => { void initialize(); window.addEventListener('transactions-updated', loadBills) })
-onUnmounted(() => { loadVersion++; window.removeEventListener('transactions-updated', loadBills) })
+watch(detailDialog, (open) => { if (!open) revokeDetailAttachment() })
+onUnmounted(() => { loadVersion++; revokeDetailAttachment(); window.removeEventListener('transactions-updated', loadBills) })
 watch(() => ledgerStore.currentLedgerId, () => { addDialog.value = false; void loadBills() })
-watch(() => newForm.type, () => { newForm.category = '' })
+watch(() => newForm.type, () => {
+  if (!leaves.value.some(cat => String(cat.id) === newForm.category)) {
+    newForm.category = ''
+  }
+})
 watch([selectedPeriod, filterType, selectedCategory, selectedMember, searchQuery], () => { currentPage.value = 1 })
 // 动态日期显示
 const dateRange = computed(() => {
@@ -1229,19 +1290,74 @@ const getVoucherIcon = (voucher: string) => {
 }
 
 // 弹窗与详情
-const openDetail = (item: BillDetailItem) => {
+const openDetail = async (item: BillDetailItem) => {
+  revokeDetailAttachment()
+  detailAttachmentError.value = ''
   activeBill.value = item
   detailDialog.value = true
+  if (item.attachment && ledgerStore.currentLedgerId) {
+    detailAttachmentLoading.value = true
+    try {
+      detailAttachmentUrl.value = await ocrApi.fetchFileBlobUrl(ledgerStore.currentLedgerId, item.attachment.id)
+    } catch (e) {
+      detailAttachmentError.value = e instanceof Error ? e.message : '凭证加载失败'
+    } finally {
+      detailAttachmentLoading.value = false
+    }
+  }
+}
+
+const formatInputDateTime = (raw?: string) => {
+  const base = raw ? raw.replace(' ', 'T').slice(0, 16) : localDateTime().slice(0, 16).replace(' ', 'T')
+  return base
+}
+
+const toApiDateTime = (inputVal: string) => {
+  if (!inputVal) return localDateTime()
+  const normalized = inputVal.replace('T', ' ')
+  return normalized.length === 16 ? `${normalized}:00` : normalized
 }
 
 const openAddDialog = async () => {
+  editingBillId.value = null
+  editingOriginalAccountHint.value = ''
   newForm.amount = ''; newForm.title = ''; newForm.remark = ''; newForm.type = '支出'; newForm.category = ''; newForm.account = ''
+  newForm.occurredAt = formatInputDateTime()
   formError.value = ''; addDialog.value = true
   try {
     const [tree, list] = await Promise.all([categoryApi.tree(), accountApi.list()])
     groups.value = tree; accounts.value = list; newForm.account = String(list[0]?.id ?? '')
   } catch(e) { formError.value = e instanceof Error ? e.message : '加载失败' }
 }
+
+const editActiveBill = () => {
+  const bill = activeBill.value
+  detailDialog.value = false
+  if (bill) void openEditDialog(bill)
+}
+
+const openEditDialog = async (item: BillDetailItem) => {
+  editingBillId.value = Number(item.id)
+  editingOriginalAccountHint.value = ''
+  newForm.type = item.type
+  newForm.amount = String(item.amount)
+  newForm.title = item.title
+  newForm.remark = item.remark || ''
+  newForm.category = item.categoryId ? String(item.categoryId) : ''
+  newForm.account = item.accountId ? String(item.accountId) : ''
+  newForm.occurredAt = formatInputDateTime(item.occurredAt)
+  formError.value = ''; addDialog.value = true
+  try {
+    const [tree, list] = await Promise.all([categoryApi.tree(), accountApi.list()])
+    groups.value = tree; accounts.value = list
+    const ownsAccount = item.accountId !== null && list.some(a => a.id === item.accountId)
+    if (!ownsAccount) {
+      newForm.account = ''
+      editingOriginalAccountHint.value = `原支付账户「${item.account}」不属于当前账号；不改选则保留原账户`
+    }
+  } catch(e) { formError.value = e instanceof Error ? e.message : '加载失败' }
+}
+
 const submitNewBill = async () => {
   if (savingBill.value) return
   const ledgerId = ledgerStore.currentLedgerId
@@ -1249,14 +1365,39 @@ const submitNewBill = async () => {
   if (!ledgerId) { formError.value = '请先选择账本'; return }
   if (!Number.isFinite(Number(newForm.amount)) || Number(newForm.amount) < 0.01) { formError.value = '请输入有效金额（至少 0.01）'; return }
   if (!leaves.value.some(cat => cat.id === Number(newForm.category))) { formError.value = '请选择归属品类'; return }
-  if (!accounts.value.some(account => account.id === Number(newForm.account))) { formError.value = '请选择支付账户'; return }
+  const ownsSelectedAccount = accounts.value.some(account => account.id === Number(newForm.account))
+  if (editingBillId.value === null && !ownsSelectedAccount) { formError.value = '请选择支付账户'; return }
   savingBill.value = true
   try {
-    await transactionApi.create(ledgerId, { type: newForm.type === '收入' ? 'income' : 'expense', amount: newForm.amount,
-      category_id: Number(newForm.category), account_id: Number(newForm.account), merchant: newForm.title,
-      note: newForm.remark, occurred_at: localDateTime(), source: 'manual' })
-    addDialog.value = false; window.dispatchEvent(new Event('transactions-updated')); showToast('记账成功，已保存到账本')
-  } catch(e) { formError.value = e instanceof Error ? e.message : '记账失败，请重试' }
+    const occurredAt = toApiDateTime(newForm.occurredAt)
+    if (editingBillId.value !== null) {
+      const payload: Partial<TransactionPayload> = {
+        type: newForm.type === '收入' ? 'income' : 'expense',
+        amount: newForm.amount,
+        category_id: Number(newForm.category),
+        merchant: newForm.title,
+        note: newForm.remark,
+        occurred_at: occurredAt,
+      }
+      if (ownsSelectedAccount) {
+        payload.account_id = Number(newForm.account)
+      }
+      await transactionApi.update(ledgerId, editingBillId.value, payload)
+      addDialog.value = false; window.dispatchEvent(new Event('transactions-updated')); showToast('流水修改已保存')
+    } else {
+      await transactionApi.create(ledgerId, {
+        type: newForm.type === '收入' ? 'income' : 'expense',
+        amount: newForm.amount,
+        category_id: Number(newForm.category),
+        account_id: Number(newForm.account),
+        merchant: newForm.title,
+        note: newForm.remark,
+        occurred_at: occurredAt,
+        source: 'manual',
+      })
+      addDialog.value = false; window.dispatchEvent(new Event('transactions-updated')); showToast('记账成功，已保存到账本')
+    }
+  } catch(e) { formError.value = e instanceof Error ? e.message : '保存失败，请重试' }
   finally { savingBill.value = false }
 }
 

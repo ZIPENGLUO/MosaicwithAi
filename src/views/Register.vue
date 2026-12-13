@@ -196,7 +196,7 @@ async function handleSubmit() {
       password: form.password,
       password_confirmation: form.passwordConfirmation
     })
-    router.replace('/home')
+    router.replace('/onboarding')
   } catch (e: any) {
     // 422 的字段错误（如邮箱已存在）在 client.ts 里已提取成可读文案
     errorMessage.value = e instanceof ApiError ? e.message : '注册失败，请稍后重试'

@@ -53,7 +53,7 @@
                 type="button"
                 class="tab"
                 :class="tab === 'pwd' ? 'tab-active' : 'tab-idle'"
-                @click="tab = 'pwd'"
+                @click="switchTab('pwd')"
               >
                 密码登录
               </button>
@@ -61,9 +61,9 @@
                 type="button"
                 class="tab"
                 :class="tab === 'sms' ? 'tab-active' : 'tab-idle'"
-                @click="tab = 'sms'"
+                @click="switchTab('sms')"
               >
-                验证码登录
+                邮箱验证码登录
               </button>
             </div>
 
@@ -120,16 +120,63 @@
               </button>
             </form>
 
-            <!-- 验证码登录（后端未实现，先占位） -->
-            <div v-else class="form-stack">
-              <div class="notice">
-                <span class="material-symbols-outlined" style="font-size: 18px">info</span>
-                <span>短信验证码登录需接入短信服务（当前为规划功能），请先用密码登录。</span>
+            <!-- 邮箱验证码登录 -->
+            <form v-else class="form-stack" @submit.prevent="handleCodeLogin">
+              <div>
+                <label class="field-label" for="code-email">电子邮箱</label>
+                <div class="field-wrap">
+                  <span class="material-symbols-outlined field-icon">mail</span>
+                  <input
+                    id="code-email"
+                    v-model.trim="codeEmail"
+                    class="field-input"
+                    type="email"
+                    placeholder="输入邮箱（未注册验证后将自动注册）"
+                    autocomplete="email"
+                  />
+                </div>
               </div>
-              <button type="button" class="btn-primary" @click="tab = 'pwd'">
-                <span>返回密码登录</span>
+
+              <div>
+                <label class="field-label" for="code-input">6 位邮箱验证码</label>
+                <div class="code-row">
+                  <div class="field-wrap" style="flex: 1">
+                    <span class="material-symbols-outlined field-icon">pin</span>
+                    <input
+                      id="code-input"
+                      v-model.trim="emailCode"
+                      class="field-input"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="6"
+                      placeholder="输入 6 位数字验证码"
+                      autocomplete="one-time-code"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-code"
+                    :disabled="sendingCode || countdown > 0"
+                    @click="handleSendCode"
+                  >
+                    {{ sendingCode ? '发送中…' : countdown > 0 ? `${countdown}s 后重试` : '获取验证码' }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="notice">
+                <span class="material-symbols-outlined" style="font-size: 16px; color: var(--color-primary); flex-shrink: 0; margin-top: 1px">verified_user</span>
+                <span>验证码 5 分钟内有效；尚未注册的邮箱验证成功后会自动创建 Mosic 账号并登录。</span>
+              </div>
+
+              <p v-if="infoMessage" class="info-text">{{ infoMessage }}</p>
+              <p v-if="errorMessage" class="error-text">{{ errorMessage }}</p>
+
+              <button type="submit" class="btn-primary" :disabled="loading">
+                <span>{{ loading ? '验证登录中…' : '验证并立即登录' }}</span>
+                <span class="material-symbols-outlined" style="font-size: 16px">arrow_forward</span>
               </button>
-            </div>
+            </form>
 
             <div class="register-line">
               <span>还没有 Mosic 家庭账号？</span>
@@ -169,9 +216,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import * as authApi from '../api/auth'
 import { ApiError } from '../api/client'
 
 const router = useRouter()
@@ -185,6 +233,36 @@ const remember = ref(true)
 const showPassword = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')
+
+// 邮箱验证码登录状态
+const codeEmail = ref('')
+const emailCode = ref('')
+const sendingCode = ref(false)
+const countdown = ref(0)
+const infoMessage = ref('')
+let countdownTimer: ReturnType<typeof setInterval> | null = null
+
+function switchTab(next: 'pwd' | 'sms') {
+  tab.value = next
+  errorMessage.value = ''
+  infoMessage.value = ''
+}
+
+function startCountdown(seconds = 60) {
+  if (countdownTimer) clearInterval(countdownTimer)
+  countdown.value = Math.max(1, seconds)
+  countdownTimer = setInterval(() => {
+    if (countdown.value <= 1) {
+      countdown.value = 0
+      if (countdownTimer) {
+        clearInterval(countdownTimer)
+        countdownTimer = null
+      }
+    } else {
+      countdown.value -= 1
+    }
+  }, 1000)
+}
 
 /** 跳转注册页 */
 function goRegister() {
@@ -215,6 +293,70 @@ async function handleSubmit() {
     loading.value = false
   }
 }
+
+async function handleSendCode() {
+  errorMessage.value = ''
+  infoMessage.value = ''
+
+  if (!codeEmail.value) {
+    errorMessage.value = '请先输入电子邮箱'
+    return
+  }
+
+  sendingCode.value = true
+  try {
+    const res = await authApi.sendEmailCode(codeEmail.value)
+    infoMessage.value = '验证码已发送至您的邮箱，请注意查收（5 分钟内有效）'
+    startCountdown(res?.cooldown || 60)
+  } catch (e: any) {
+    if (e instanceof ApiError && e.status === 429) {
+      const retry = Number(e.data?.data?.retry_after || 60)
+      startCountdown(retry)
+    }
+    errorMessage.value = e instanceof ApiError ? e.message : '发送验证码失败，请稍后重试'
+  } finally {
+    sendingCode.value = false
+  }
+}
+
+async function handleCodeLogin() {
+  errorMessage.value = ''
+  infoMessage.value = ''
+
+  if (!codeEmail.value) {
+    errorMessage.value = '请输入电子邮箱'
+    return
+  }
+  if (!/^\d{6}$/.test(emailCode.value)) {
+    errorMessage.value = '请输入 6 位数字验证码'
+    return
+  }
+
+  loading.value = true
+  try {
+    const result = await authStore.loginByCode(codeEmail.value, emailCode.value)
+    const redirect = (route.query.redirect as string) || '/home'
+    if (result.is_new_user) {
+      router.replace({
+        path: '/onboarding',
+        query: redirect !== '/home' ? { redirect } : undefined
+      })
+    } else {
+      router.replace(redirect)
+    }
+  } catch (e: any) {
+    errorMessage.value = e instanceof ApiError ? e.message : '验证码登录失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+onUnmounted(() => {
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+    countdownTimer = null
+  }
+})
 </script>
 
 <style scoped>
@@ -469,6 +611,37 @@ async function handleSubmit() {
   margin: 0;
   font-size: 12px;
   color: #ba1a1a;
+}
+.info-text {
+  margin: 0;
+  font-size: 12px;
+  color: #2d6a4f;
+}
+.code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn-code {
+  height: 44px;
+  padding: 0 14px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(217, 119, 87, 0.35);
+  background: #fcf9f6;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.btn-code:hover:not(:disabled) {
+  background: rgba(217, 119, 87, 0.08);
+}
+.btn-code:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .btn-primary {

@@ -62,13 +62,15 @@ import { useAuthStore } from '../stores/auth'
 import { useLedgerStore } from '../stores/ledger'
 import PaymentAccounts from '../components/PaymentAccounts.vue'
 import { updateProfile } from '../api/auth'
+import { AVATAR_OPTIONS, DEFAULT_AVATAR } from '../constants/avatars'
 const auth = useAuthStore(), ledger = useLedgerStore(), router = useRouter()
 const active = ref('profile'), loggingOut = ref(false)
 const profileOpen = ref(false), savingProfile = ref(false), profileError = ref('')
 const profileName = ref(''), profileEmail = ref(''), currentPassword = ref('')
 const profileAvatar = ref('/avatars/user-lin.png')
 const avatarPickerOpen = ref(false), avatarDraft = ref('/avatars/user-lin.png')
-const avatars = ['user-lin', 'member-chen', '白发老奶奶', '白发老爷爷', '白发眼镜男士', '棒球帽男孩', '短发男孩', '短发女士', '发髻女士_2', '发髻女士', '卷发眼镜男士', '刘海女孩', '双丸子头女孩', '眼镜男士', '运动男孩', '长发女士_2'].map(name => `/avatars/${name}.png`)
+const avatars = AVATAR_OPTIONS
+void DEFAULT_AVATAR
 function openProfile() {
   profileName.value = auth.displayName; profileEmail.value = auth.user?.email ?? ''
   profileAvatar.value = auth.user?.avatar || '/avatars/user-lin.png'

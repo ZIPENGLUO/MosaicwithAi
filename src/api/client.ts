@@ -147,10 +147,18 @@ http.interceptors.response.use(
 export const api = {
     get: <T = any>(url: string, params?: Record<string, any>, autoRedirect = true) =>
         http.get(url, { params, autoRedirect } as RequestOptions) as unknown as Promise<T>,
-    post: <T = any>(url: string, body?: any, autoRedirect = true) =>
-        http.post(url, body, { autoRedirect } as RequestOptions) as unknown as Promise<T>,
+    post: <T = any>(url: string, body?: any, autoRedirect = true, timeout?: number) =>
+        http.post(url, body, { autoRedirect, ...(timeout ? { timeout } : {}) } as RequestOptions) as unknown as Promise<T>,
     put: <T = any>(url: string, body?: any, autoRedirect = true) =>
         http.put(url, body, { autoRedirect } as RequestOptions) as unknown as Promise<T>,
     delete: <T = any>(url: string, body?: any, autoRedirect = true) =>
-        http.delete(url, { data: body, autoRedirect } as RequestOptions) as unknown as Promise<T>
+        http.delete(url, { data: body, autoRedirect } as RequestOptions) as unknown as Promise<T>,
+    upload: <T = any>(url: string, formData: FormData, timeout = 75000, autoRedirect = true) =>
+        http.post(url, formData, {
+            timeout,
+            autoRedirect,
+            headers: { 'Content-Type': 'multipart/form-data' }
+        } as RequestOptions) as unknown as Promise<T>,
+    blob: (url: string, autoRedirect = true) =>
+        http.get(url, { responseType: 'blob', autoRedirect } as RequestOptions) as unknown as Promise<Blob>
 }

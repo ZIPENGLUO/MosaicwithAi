@@ -14,6 +14,8 @@ import type { User } from '../interfaces'
 import { getToken, getStoredUser, ApiError } from '../api/client'
 
 export const useAuthStore = defineStore('auth', () => {
+    const ONBOARDING_KEY = 'mosaic_needs_onboarding'
+
     // ===== state =====
     /** 当前用户；null 表示未登录（或还没从后端拿回来） */
     const user = ref<User | null>(getStoredUser<User>())
@@ -21,6 +23,8 @@ export const useAuthStore = defineStore('auth', () => {
     const initializing = ref(false)
     /** 是否已经向后端确认过一次登录态 */
     const checked = ref(false)
+    /** 新注册或新邮箱首登后，是否待完成昵称与头像引导设置 */
+    const needsOnboarding = ref(sessionStorage.getItem(ONBOARDING_KEY) === '1')
 
     // ===== getters =====
     /** 是否已登录 = 有 token 且已确认过用户身份 */
@@ -34,11 +38,31 @@ export const useAuthStore = defineStore('auth', () => {
         user.value = nextUser
     }
 
+    function markNeedsOnboarding() {
+        needsOnboarding.value = true
+        sessionStorage.setItem(ONBOARDING_KEY, '1')
+    }
+
+    function clearNeedsOnboarding() {
+        needsOnboarding.value = false
+        sessionStorage.removeItem(ONBOARDING_KEY)
+    }
+
     async function login(email: string, password: string) {
         const result = await authApi.login(email, password)
         user.value = result.user
         checked.value = true
         return result.user
+    }
+
+    async function loginByCode(email: string, code: string) {
+        const result = await authApi.loginByCode(email, code)
+        user.value = result.user
+        checked.value = true
+        if (result.is_new_user) {
+            markNeedsOnboarding()
+        }
+        return result
     }
 
     async function register(payload: {
@@ -50,12 +74,14 @@ export const useAuthStore = defineStore('auth', () => {
         const result = await authApi.register(payload)
         user.value = result.user
         checked.value = true
+        markNeedsOnboarding()
         return result.user
     }
 
     function logout() {
         return authApi.logout().finally(() => {
             user.value = null
+            clearNeedsOnboarding()
         })
     }
 
@@ -95,10 +121,14 @@ export const useAuthStore = defineStore('auth', () => {
         user,
         initializing,
         checked,
+        needsOnboarding,
         isLoggedIn,
         displayName,
         setUser,
+        markNeedsOnboarding,
+        clearNeedsOnboarding,
         login,
+        loginByCode,
         register,
         logout,
         fetchMe

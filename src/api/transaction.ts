@@ -9,15 +9,26 @@ export interface TransactionPayload {
   note?: string
   source?: 'manual' | 'ocr'
 }
+export interface TransactionAttachmentBrief {
+  id: number
+  transaction_id: number | null
+  original_name: string | null
+  mime_type: string | null
+  ocr_status?: string | null
+}
+
 export interface TransactionRecord extends TransactionPayload {
   id: number
   created_by: number
+  source?: 'manual' | 'ocr'
   account: { id: number; name: string } | null
   category: { id: number; name: string; parent_id: number } | null
-  creator: { id: number; name: string } | null
+  creator: { id: number; name: string; avatar?: string | null } | null
+  attachments?: TransactionAttachmentBrief[]
 }
 export const transactionApi = {
   create: (ledgerId: number, payload: TransactionPayload) => api.post<TransactionRecord>(`/ledgers/${ledgerId}/transactions`, payload),
+  update: (ledgerId: number, id: number, payload: Partial<TransactionPayload>) => api.put<TransactionRecord>(`/ledgers/${ledgerId}/transactions/${id}`, payload),
   list: (ledgerId: number, page = 1) => api.get<{ data: TransactionRecord[]; last_page: number }>(`/ledgers/${ledgerId}/transactions`, { page, per_page: 100 }),
   remove: (ledgerId: number, id: number) => api.delete(`/ledgers/${ledgerId}/transactions/${id}`),
   batchRemove: (ledgerId: number, ids: number[]) => api.post(`/ledgers/${ledgerId}/transactions/batch-delete`, { ids })

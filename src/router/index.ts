@@ -9,6 +9,7 @@ import OCR from '../views/OCR.vue'
 import Settings from '../views/Settings.vue'
 import Login from '../views/Login.vue'
 import Register from '../views/Register.vue'
+import OnboardingProfile from '../views/OnboardingProfile.vue'
 import { useAuthStore } from '../stores/auth'
 
 const router = createRouter({
@@ -18,6 +19,8 @@ const router = createRouter({
     { path: '/login', name: 'login', component: Login },
     // 注册页：同样独立布局
     { path: '/register', name: 'register', component: Register },
+    // 注册/首登后的初始用户名与头像引导页：同样独立布局
+    { path: '/onboarding', name: 'onboarding', component: OnboardingProfile },
     {
       path: '/',
       component: AppLayout,
@@ -48,9 +51,9 @@ router.beforeEach(async (to) => {
 
   // 登录、注册页
   if (PUBLIC_PATHS.includes(to.path)) {
-    // 已经登录了还去登录/注册页 → 直接送回首页
+    // 已经登录了还去登录/注册页 → 若尚待完善资料送去引导页，否则回首页
     if (await authStore.fetchMe()) {
-      return { path: '/home' }
+      return { path: authStore.needsOnboarding ? '/onboarding' : '/home' }
     }
     return true
   }
@@ -59,6 +62,13 @@ router.beforeEach(async (to) => {
   const loggedIn = await authStore.fetchMe()
   if (!loggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+
+  if (authStore.needsOnboarding && to.path !== '/onboarding') {
+    return {
+      path: '/onboarding',
+      query: to.fullPath && to.fullPath !== '/home' ? { redirect: to.fullPath } : undefined
+    }
   }
 
   return true

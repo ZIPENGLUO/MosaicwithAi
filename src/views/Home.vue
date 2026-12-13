@@ -254,7 +254,7 @@
             </div>
 
             <div class="p-2.5 rounded-xl bg-surface-container text-center mt-3">
-              <span class="font-label-sm text-xs text-on-surface-variant">🌱 本月储蓄率维持在 56.2% · 非必要开销保持温和控制</span>
+              <span class="font-label-sm text-xs text-on-surface-variant">{{ categorySavingsTip }}</span>
             </div>
           </div>
         </div>
@@ -305,8 +305,8 @@
           </div>
 
           <div class="flex items-center justify-between pt-2.5 mt-auto border-t border-surface-container-low text-xs text-on-surface-variant shrink-0">
-            <span>今日已发生 2 笔开销 · 累计 ¥706.40</span>
-            <span class="text-secondary font-semibold">记账规范率 100%</span>
+            <span>今日已记录 {{ todaySummary.count }} 笔 · 支出 ¥{{ money(todaySummary.expense) }}</span>
+            <span class="text-secondary font-semibold">今日收入 ¥{{ money(todaySummary.income) }}</span>
           </div>
         </div>
 
@@ -365,6 +365,17 @@ const loadError = ref('');
 let requestVersion = 0;
 const money = (value: number) => value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const summary = computed(() => dashboard.value?.summary ?? { income: 0, expense: 0, net: 0 });
+const todaySummary = computed(() => dashboard.value?.today ?? { count: 0, expense: 0, income: 0 });
+const categorySavingsTip = computed(() => {
+  if (summary.value.income > 0) {
+    const rate = ((summary.value.income - summary.value.expense) / summary.value.income * 100).toFixed(1);
+    return `本月储蓄率 ${rate}% · 净结余 ¥${money(summary.value.net)}`;
+  }
+  if (summary.value.expense > 0) {
+    return `本月暂未录入收入 · 累计支出 ¥${money(summary.value.expense)}`;
+  }
+  return '本月暂无收支记录 · 点击右上角快速记账';
+});
 
 const trendChartRef = ref<HTMLDivElement | null>(null);
 const pieChartRef = ref<HTMLDivElement | null>(null);

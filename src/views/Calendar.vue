@@ -1,6 +1,6 @@
 <template>
   <div class="w-full max-w-[1560px] mx-auto p-4 md:p-6 flex flex-col gap-4 min-h-full" style="background-color: #fcf9f6">
-    <!-- 1. 顶部操作与欢迎卡片 (Vuetify v-card + v-btn + v-chip) -->
+    <!-- 1. 顶部操作与汇总卡片 -->
     <v-card class="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30 shadow-xs flex items-center justify-between flex-wrap gap-3">
       <div>
         <div class="flex items-center gap-2">
@@ -8,21 +8,21 @@
             <span class="material-symbols-outlined text-lg">calendar_month</span>
           </span>
           <h2 class="text-xl font-bold font-headline-md text-on-surface">财务日历</h2>
-          <v-chip color="primary" variant="tonal" size="small" class="font-bold ml-1">Vuetify 智能驱动</v-chip>
+          <v-chip color="primary" variant="tonal" size="small" class="font-bold ml-1">{{ ledgerStore.currentLedger || '未选择账本' }}</v-chip>
         </div>
-        <p class="text-xs text-on-surface-variant mt-1">把每日收支流水、周期账单和重要日程统筹在同一张高密度月历上</p>
+        <p class="text-xs text-on-surface-variant mt-1">按月查看每日收支汇总与流水明细，支持选定日期快速记账</p>
       </div>
 
       <!-- 顶栏汇总微标与操作组 -->
       <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
         <v-chip size="small" color="primary" variant="flat" class="font-amount-table text-xs font-bold">
           <span class="w-1.5 h-1.5 rounded-full bg-white mr-1"></span>
-          本月支出 ¥ 12,480.50
+          本月支出 ¥ {{ money(monthSummary.expense) }}
         </v-chip>
 
         <v-chip size="small" color="secondary" variant="flat" class="font-amount-table text-xs font-bold">
           <span class="w-1.5 h-1.5 rounded-full bg-white mr-1"></span>
-          本月收入 ¥ 28,500.00
+          本月收入 ¥ {{ money(monthSummary.income) }}
         </v-chip>
 
         <v-btn
@@ -33,17 +33,39 @@
           @click="openAddDialog"
         >
           <span class="material-symbols-outlined text-sm mr-1 font-bold">add</span>
-          新增日程 / 记账
+          新增记账
         </v-btn>
       </div>
     </v-card>
 
+    <p v-if="loadError" role="alert" class="text-red-600 text-xs px-1">
+      {{ loadError }}
+      <button type="button" class="underline ml-1 cursor-pointer" @click="loadCalendar">重试</button>
+    </p>
+    <div
+      v-if="!loading && monthSummary.count === 0 && availableMonths.length > 0"
+      class="px-4 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-between flex-wrap gap-2 text-xs"
+    >
+      <span class="text-on-surface-variant">当前月份（{{ activeMonthStr }}）暂无流水记录，可快速跳转至有记录的月份：</span>
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <button
+          v-for="ym in availableMonths.slice(0, 6)"
+          :key="ym"
+          type="button"
+          class="px-2.5 py-1 rounded-lg bg-primary/10 text-primary font-semibold hover:bg-primary/20 transition-colors cursor-pointer"
+          @click="jumpToMonth(ym)"
+        >
+          {{ ym }}
+        </button>
+      </div>
+    </div>
+
     <!-- 2. 核心 16:9 双栏日历工作台 -->
     <div class="grid grid-cols-12 gap-4 flex-1 min-h-0">
-      <!-- 左侧 8 列：Vuetify 主月历面板 (v-card + v-date-picker) -->
+      <!-- 左侧 8 列：Vuetify 主月历面板 -->
       <div class="col-span-12 lg:col-span-8 flex flex-col gap-3">
         <v-card class="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30 shadow-xs flex flex-col flex-1 overflow-hidden">
-          <!-- 日历头部控制器 (月份导航、农历年份、快速回到今天) -->
+          <!-- 日历头部控制器 -->
           <div class="flex items-center justify-between pb-3 mb-2 border-b border-surface-container-low flex-wrap gap-2">
             <div class="flex items-center gap-2">
               <v-btn
@@ -60,7 +82,7 @@
 
               <div class="flex items-baseline gap-1.5 px-1 select-none">
                 <span class="text-base font-bold text-on-surface font-headline-sm">{{ displayYearMonth }}</span>
-                <span class="text-xs text-on-surface-variant font-medium">{{ displayLunarMonth }}</span>
+                <span v-if="loading" class="text-[11px] text-on-surface-variant">加载中…</span>
               </div>
 
               <v-btn
@@ -94,11 +116,11 @@
               </div>
               <div class="flex items-center gap-1">
                 <span class="w-2 h-2 rounded-full bg-secondary"></span>
-                <span class="text-[11px]">收入结余</span>
+                <span class="text-[11px]">收入入账</span>
               </div>
               <div class="flex items-center gap-1">
                 <span class="w-2 h-2 rounded-full bg-tertiary"></span>
-                <span class="text-[11px]">重点大额</span>
+                <span class="text-[11px]">大额支出 (≥¥500)</span>
               </div>
             </div>
           </div>
@@ -121,7 +143,7 @@
                   :class="getDayTileClass(item)"
                   @click="onDayClick(props, item)"
                 >
-                  <!-- 顶部：阳历日期 + 节气节日/农历 -->
+                  <!-- 顶部：阳历日期 + 节日/今天 -->
                   <div class="flex items-baseline justify-between w-full pointer-events-none">
                     <span
                       class="font-amount-table text-xs font-bold leading-none"
@@ -132,10 +154,11 @@
                       {{ item.localized }}
                     </span>
                     <span
+                      v-if="getDayTag(item.isoDate, item.isToday)"
                       class="font-label-sm text-[10px] leading-none"
-                      :class="getHolidayColorClass(item.isoDate) || (item.isToday ? 'text-primary font-bold' : 'text-on-surface-variant/70')"
+                      :class="getDayTagClass(item.isoDate, item.isToday)"
                     >
-                      {{ getHolidayOrLunar(item.isoDate, item.localized) }}
+                      {{ getDayTag(item.isoDate, item.isToday) }}
                     </span>
                   </div>
 
@@ -168,28 +191,32 @@
             </v-date-picker>
           </div>
 
-          <!-- 底部月度预算进度条 (Vuetify v-progress-linear) -->
+          <!-- 底部本月收支比进度条 -->
           <div class="mt-3 pt-2.5 border-t border-surface-container-low flex flex-col gap-1.5">
             <div class="flex items-center justify-between text-xs">
-              <span class="text-on-surface-variant font-medium">10月总预算进度 (已用 62.4%)</span>
-              <span class="text-secondary font-bold font-amount-table">剩余可用 ¥ 7,519.50</span>
+              <span class="text-on-surface-variant font-medium">
+                {{ displayYearMonth }} 收支占用 ({{ monthExpenseRatioText }})
+              </span>
+              <span class="font-bold font-amount-table" :class="monthSummary.net >= 0 ? 'text-secondary' : 'text-primary'">
+                本月净结余 {{ monthSummary.net >= 0 ? '+' : '-' }}¥ {{ money(Math.abs(monthSummary.net)) }}
+              </span>
             </div>
             <v-progress-linear
-              model-value="62.4"
+              :model-value="monthExpenseRatio"
               color="primary"
               height="6"
               rounded
               class="bg-surface-container-high rounded-full overflow-hidden"
             />
             <div class="flex items-center justify-between text-[11px] text-on-surface-variant">
-              <span>当月额度 ¥ 20,000.00</span>
-              <span class="text-secondary">结余充裕 · 处于健康生活区间</span>
+              <span>本月共记录 {{ monthSummary.count }} 笔流水</span>
+              <span>收入 ¥{{ money(monthSummary.income) }} · 支出 ¥{{ money(monthSummary.expense) }}</span>
             </div>
           </div>
         </v-card>
       </div>
 
-      <!-- 右侧 4 列：选定日期流水抽屉 (Vuetify v-card + 流水列表) -->
+      <!-- 右侧 4 列：选定日期流水抽屉 -->
       <div class="col-span-12 lg:col-span-4 flex flex-col gap-3">
         <v-card class="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30 shadow-xs flex flex-col flex-1">
           <!-- 选定日期标头 -->
@@ -201,87 +228,76 @@
               </div>
               <span class="text-[11px] text-on-surface-variant mt-0.5">账目明细 ({{ activeDayTransactions.length }} 笔流水)</span>
             </div>
-            <v-chip color="primary" variant="tonal" size="x-small" class="font-bold">实时同步</v-chip>
+            <v-chip color="primary" variant="tonal" size="x-small" class="font-bold">真实数据</v-chip>
           </div>
 
           <!-- 当日收支小卡片 -->
           <div class="grid grid-cols-2 gap-2 my-2.5 p-2 bg-surface-container-low rounded-lg border border-outline-variant/20">
             <div class="flex flex-col">
               <span class="text-[10px] text-on-surface-variant">当日支出</span>
-              <span class="font-amount-table text-sm text-primary font-bold mt-0.5">¥ {{ activeDayExpense.toFixed(2) }}</span>
+              <span class="font-amount-table text-sm text-primary font-bold mt-0.5">¥ {{ money(activeDayExpense) }}</span>
             </div>
             <div class="flex flex-col border-l border-surface-container-high pl-2">
               <span class="text-[10px] text-on-surface-variant">当日收入</span>
-              <span class="font-amount-table text-sm text-secondary font-bold mt-0.5">¥ {{ activeDayIncome.toFixed(2) }}</span>
+              <span class="font-amount-table text-sm text-secondary font-bold mt-0.5">¥ {{ money(activeDayIncome) }}</span>
             </div>
           </div>
 
           <!-- 流水列表 -->
           <div class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5 pr-0.5">
             <div
-              v-for="(bill, idx) in activeDayTransactions"
-              :key="idx"
+              v-for="bill in activeDayTransactions"
+              :key="bill.id"
               class="flex items-center justify-between p-2 rounded-lg hover:bg-surface-container-low/70 transition-colors group cursor-pointer border border-transparent hover:border-outline-variant/20"
               @click="showBillDetail(bill)"
             >
               <div class="flex items-center gap-2 min-w-0">
                 <div
                   class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 shadow-xs"
-                  :class="bill.type === '收入' ? 'bg-secondary-fixed text-secondary' : 'bg-primary-fixed text-primary'"
+                  :class="bill.type === 'income' ? 'bg-secondary-fixed text-secondary' : 'bg-primary-fixed text-primary'"
                 >
-                  <span class="material-symbols-outlined text-sm">{{ bill.icon }}</span>
+                  <span class="material-symbols-outlined text-sm">{{ getBillIcon(bill) }}</span>
                 </div>
                 <div class="flex flex-col min-w-0">
                   <span class="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
-                    {{ bill.title }}
+                    {{ bill.merchant || bill.note || bill.category?.name || '收支记录' }}
                   </span>
                   <div class="flex items-center gap-1 text-[10px] text-on-surface-variant">
                     <span>{{ bill.time }}</span>
-                    <span>· {{ bill.category }}</span>
-                    <span v-if="bill.isOcr" class="material-symbols-outlined text-[10px] text-primary" title="AI视觉核验">document_scanner</span>
+                    <span>· {{ bill.category?.name || '未分类' }}</span>
+                    <span v-if="bill.creator?.name">· {{ bill.creator.name }}</span>
+                    <span v-if="bill.source === 'ocr'" class="material-symbols-outlined text-[10px] text-primary" title="OCR识别">document_scanner</span>
                   </div>
                 </div>
               </div>
               <span
                 class="font-amount-table text-xs font-bold shrink-0 ml-2"
-                :class="bill.type === '收入' ? 'text-secondary' : 'text-primary'"
+                :class="bill.type === 'income' ? 'text-secondary' : 'text-primary'"
               >
-                {{ bill.type === '收入' ? '+' : '-' }}¥{{ bill.amount.toFixed(2) }}
+                {{ bill.type === 'income' ? '+' : '-' }}¥{{ money(bill.amount) }}
               </span>
             </div>
 
-            <!-- 电子凭证挂接预览卡片 -->
-            <div class="p-2 rounded-lg bg-surface-container-low/80 flex items-center gap-2.5 mt-1 border border-outline-variant/15">
-              <div class="w-8 h-8 rounded bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                <span class="material-symbols-outlined text-base">receipt_long</span>
-              </div>
-              <div class="flex flex-col min-w-0 flex-1">
-                <span class="text-[11px] text-on-surface font-semibold truncate">挂接盒马生鲜电子水单</span>
-                <span class="text-[10px] text-on-surface-variant truncate">大西洋鲑鱼、巴氏鲜奶等 4 项要素</span>
-              </div>
-              <v-btn
-                icon
-                variant="text"
-                size="x-small"
-                density="comfortable"
-                color="primary"
-                title="核验票据"
-                @click="showToast('已核验对应电子票据凭证要素')"
-              >
-                <span class="material-symbols-outlined text-xs">visibility</span>
-              </v-btn>
+            <div
+              v-if="!activeDayTransactions.length"
+              class="flex-1 flex flex-col items-center justify-center text-center py-8 text-on-surface-variant"
+            >
+              <span class="material-symbols-outlined text-3xl text-outline-variant mb-1">event_note</span>
+              <span class="text-xs">当日暂无收支流水</span>
+              <span class="text-[11px] text-on-surface-variant/70 mt-0.5">可在下方快速录入或点击右上角“新增记账”</span>
             </div>
           </div>
 
-          <!-- 快速录入框 (Vuetify v-text-field) -->
+          <!-- 快速录入框 -->
           <div class="pt-2.5 mt-auto border-t border-surface-container-low">
             <v-text-field
               v-model="quickInput"
-              placeholder="为本日记一笔 (如: 晚餐 68)..."
+              placeholder="为本日快速记一笔 (如: 晚餐 68)..."
               density="compact"
               variant="outlined"
               color="primary"
               hide-details
+              :disabled="quickSubmitting"
               class="text-xs rounded-lg"
               @keyup.enter="handleQuickSubmit"
             >
@@ -293,6 +309,8 @@
                   size="x-small"
                   color="primary"
                   variant="flat"
+                  :loading="quickSubmitting"
+                  :disabled="quickSubmitting"
                   class="rounded text-[10px] font-bold px-2"
                   @click="handleQuickSubmit"
                 >
@@ -309,24 +327,24 @@
             <span class="material-symbols-outlined text-lg">spa</span>
           </div>
           <div class="flex flex-col min-w-0">
-            <span class="text-xs font-bold text-on-surface font-headline-sm">知栖智能财务提示</span>
+            <span class="text-xs font-bold text-on-surface font-headline-sm">日历记账小贴士</span>
             <p class="text-[11px] text-on-surface-variant line-clamp-2 mt-0.5 leading-tight">
-              本日餐饮与生活日用支出处于理想规划线内，储蓄健康指数达到 96 分。
+              选中任意日期后，下方快捷输入框会直接将流水记入该日期；如需选择分类和账户请点“新增记账”。
             </p>
           </div>
         </v-card>
       </div>
     </div>
 
-    <!-- 3. 新增日程/记账弹窗 (Vuetify v-dialog) -->
-    <v-dialog v-model="addDialogOpen" max-width="480">
+    <!-- 3. 新增记账弹窗 -->
+    <v-dialog v-model="addDialogOpen" max-width="480" :persistent="modalSubmitting">
       <v-card class="rounded-xl p-4 bg-surface-container-lowest border border-outline-variant/30">
         <v-card-title class="px-1 pt-0 pb-2 text-base font-bold text-on-surface flex items-center justify-between border-b border-outline-variant/20">
           <div class="flex items-center gap-1.5">
             <span class="material-symbols-outlined text-primary">calendar_today</span>
-            <span>新增记账与日程</span>
+            <span>为 {{ selectedDateStr }} 新增记账</span>
           </div>
-          <v-btn icon variant="text" size="small" density="comfortable" @click="addDialogOpen = false">
+          <v-btn icon variant="text" size="small" density="comfortable" :disabled="modalSubmitting" @click="addDialogOpen = false">
             <span class="material-symbols-outlined text-xs">close</span>
           </v-btn>
         </v-card-title>
@@ -340,8 +358,8 @@
             density="compact"
             class="w-full rounded-lg"
           >
-            <v-btn value="支出" class="w-1/2 text-xs font-bold">支出记账</v-btn>
-            <v-btn value="收入" class="w-1/2 text-xs font-bold">收入入账</v-btn>
+            <v-btn value="expense" class="w-1/2 text-xs font-bold">支出记账</v-btn>
+            <v-btn value="income" class="w-1/2 text-xs font-bold">收入入账</v-btn>
           </v-btn-toggle>
 
           <v-text-field
@@ -360,7 +378,7 @@
 
           <v-text-field
             v-model="modalTitle"
-            label="商户或用途说明 *"
+            label="商户或用途说明"
             placeholder="例如：早市水果采买、咖啡简餐"
             variant="outlined"
             density="compact"
@@ -370,39 +388,57 @@
 
           <div class="grid grid-cols-2 gap-2">
             <v-select
-              v-model="modalCategory"
-              :items="['餐饮美食', '生鲜食品', '居家生活', '交通出行', '休闲娱乐', '医疗健康', '工资收入']"
-              label="分类"
+              v-model="modalCategoryId"
+              :items="modalCategoryOptions"
+              item-title="label"
+              item-value="value"
+              label="分类 *"
               variant="outlined"
               density="compact"
               color="primary"
               hide-details
             />
             <v-select
-              v-model="modalMember"
-              :items="memberOptions"
-              :label="ledgerStore.hasMultipleMembers ? '家庭成员' : '记账人'"
+              v-model="modalAccountId"
+              :items="accountOptions"
+              item-title="label"
+              item-value="value"
+              label="支付账户 *"
               variant="outlined"
               density="compact"
               color="primary"
+              no-data-text="暂无账户，请先去设置添加"
               hide-details
             />
           </div>
+
+          <p v-if="modalError" role="alert" class="text-red-600 text-xs">{{ modalError }}</p>
+          <router-link v-if="!accountOptions.length" to="/settings" class="text-primary text-xs">
+            暂无支付方式，前往设置添加 →
+          </router-link>
         </v-card-text>
 
         <v-card-actions class="px-1 pb-0 pt-2 border-t border-outline-variant/20 flex items-center justify-end gap-2">
-          <v-btn variant="text" size="small" class="rounded-lg text-xs" @click="addDialogOpen = false">取消</v-btn>
-          <v-btn color="primary" variant="flat" size="small" class="rounded-lg text-xs font-bold px-4" @click="submitModal">
+          <v-btn variant="text" size="small" class="rounded-lg text-xs" :disabled="modalSubmitting" @click="addDialogOpen = false">取消</v-btn>
+          <v-btn
+            color="primary"
+            variant="flat"
+            size="small"
+            class="rounded-lg text-xs font-bold px-4"
+            :loading="modalSubmitting"
+            :disabled="modalSubmitting"
+            @click="submitModal"
+          >
             确认记入
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <!-- 4. 轻量提示 Toast (v-snackbar) -->
+    <!-- 4. 轻量提示 Toast -->
     <v-snackbar
       v-model="toastVisible"
-      :timeout="2200"
+      :timeout="2600"
       color="inverse-surface"
       location="bottom right"
       rounded="lg"
@@ -416,129 +452,162 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useLedgerStore } from '../stores/ledger'
+import { calendarApi, type CalendarResponse, type CalendarTransaction } from '../api/calendar'
+import { categoryApi, flattenLeaves } from '../api/category'
+import { accountApi } from '../api/account'
+import { transactionApi } from '../api/transaction'
+import type { CategoryGroup, CategoryType, Account } from '../interfaces'
 
 const ledgerStore = useLedgerStore()
-const memberOptions = computed(() => ledgerStore.currentMembers.map(m => m.name))
 
-interface CalendarBill {
-  id: string
-  title: string
-  time: string
-  category: string
-  amount: number
-  type: '支出' | '收入'
-  icon: string
-  isOcr?: boolean
+const money = (value: number) =>
+  Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+const toIsoDate = (d: Date) => {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
 
-// 选中的日期 (Vuetify v-date-picker 绑定)
-const pickerDate = ref<any>(new Date(2024, 9, 28)) // 默认 2024年10月28日
+const today = new Date()
+const todayIso = toIsoDate(today)
+const pickerDate = ref<any>(new Date(today.getFullYear(), today.getMonth(), today.getDate()))
 
-const displayYearMonth = ref('2024年 10月')
-const displayLunarMonth = ref('甲辰年 · 菊月')
-
-const prevMonth = () => {
-  displayYearMonth.value = '2024年 9月'
-  displayLunarMonth.value = '甲辰年 · 桂月'
-  pickerDate.value = new Date(2024, 8, 28)
-  showToast('已切换至 2024年 9月')
-}
-
-const nextMonth = () => {
-  displayYearMonth.value = '2024年 11月'
-  displayLunarMonth.value = '甲辰年 · 阳月'
-  pickerDate.value = new Date(2024, 10, 28)
-  showToast('已切换至 2024年 11月')
-}
-
-const goToday = () => {
-  pickerDate.value = new Date(2024, 9, 28)
-  displayYearMonth.value = '2024年 10月'
-  displayLunarMonth.value = '甲辰年 · 菊月'
-  showToast('已定位至今天 (10月28日)')
-}
-
-// 格式化当前选中的日期文字
-const formattedSelectedDate = computed(() => {
-  const d = pickerDate.value ? new Date(pickerDate.value) : new Date(2024, 9, 28)
-  const month = d.getMonth() + 1
-  const day = d.getDate()
-  const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
-  return `${month}月${day}日 ${weekdays[d.getDay()] || ''}`
+const selectedDateObj = computed(() => {
+  const d = pickerDate.value ? new Date(pickerDate.value) : new Date()
+  return Number.isNaN(d.getTime()) ? new Date() : d
 })
 
-// 节日与农历字典
-const holidayMap: Record<string, string> = {
-  '2024-10-01': '国庆',
-  '2024-10-08': '寒露',
-  '2024-10-10': '发薪',
-  '2024-10-11': '重阳',
-  '2024-10-23': '霜降',
-  '2024-10-28': '今天'
+const selectedDateStr = computed(() => toIsoDate(selectedDateObj.value))
+const activeMonthStr = computed(() => selectedDateStr.value.slice(0, 7))
+const displayYearMonth = computed(() => {
+  const d = selectedDateObj.value
+  return `${d.getFullYear()}年 ${d.getMonth() + 1}月`
+})
+
+const calendarData = ref<CalendarResponse | null>(null)
+const loading = ref(false)
+const loadError = ref('')
+let requestVersion = 0
+
+const monthSummary = computed(() => calendarData.value?.summary ?? { income: 0, expense: 0, net: 0, count: 0 })
+const availableMonths = computed(() => calendarData.value?.available_months ?? [])
+
+const monthExpenseRatio = computed(() => {
+  if (monthSummary.value.income <= 0) return monthSummary.value.expense > 0 ? 100 : 0
+  return Math.min(100, Math.round((monthSummary.value.expense / monthSummary.value.income) * 1000) / 10)
+})
+const monthExpenseRatioText = computed(() => {
+  if (monthSummary.value.income <= 0) return monthSummary.value.expense > 0 ? '暂无本月收入' : '暂无收支'
+  return `支出占收入 ${monthExpenseRatio.value}%`
+})
+
+const categoryGroups = ref<CategoryGroup[]>([])
+const accounts = ref<Account[]>([])
+
+async function loadRefs() {
+  try {
+    const [tree, list] = await Promise.all([categoryApi.tree(), accountApi.list()])
+    categoryGroups.value = tree
+    accounts.value = list
+  } catch {
+    // 忽略预加载失败，打开弹窗时会再尝试拉取
+  }
 }
 
-const lunarMap: Record<string, string> = {
-  '1': '初一', '2': '初二', '3': '初三', '4': '初四', '5': '初五',
-  '6': '初六', '7': '初七', '8': '初八', '9': '初九', '10': '初十',
-  '11': '十一', '12': '十二', '13': '十三', '14': '十四', '15': '十五',
-  '16': '十六', '17': '十七', '18': '十八', '19': '十九', '20': '二十',
-  '21': '廿一', '22': '廿二', '23': '廿三', '24': '廿四', '25': '廿五',
-  '26': '廿六', '27': '廿七', '28': '廿八', '29': '廿九', '30': '三十', '31': '初一'
+async function loadCalendar() {
+  const version = ++requestVersion
+  const ledgerId = ledgerStore.currentLedgerId
+  if (!ledgerId) {
+    calendarData.value = null
+    loading.value = false
+    return
+  }
+  loading.value = true
+  loadError.value = ''
+  try {
+    const res = await calendarApi.get(ledgerId, activeMonthStr.value)
+    if (version !== requestVersion) return
+    calendarData.value = res
+  } catch (e) {
+    if (version !== requestVersion) return
+    loadError.value = e instanceof Error ? e.message : '日历数据加载失败'
+  } finally {
+    if (version === requestVersion) loading.value = false
+  }
 }
 
-const getHolidayOrLunar = (isoDate: string, localized: string) => {
-  if (holidayMap[isoDate]) return holidayMap[isoDate]
-  return lunarMap[localized] || ''
+watch([() => ledgerStore.currentLedgerId, activeMonthStr], () => {
+  void loadCalendar()
+})
+
+const shiftMonth = (delta: number) => {
+  const d = selectedDateObj.value
+  const target = new Date(d.getFullYear(), d.getMonth() + delta, 1)
+  pickerDate.value = target
+}
+const prevMonth = () => shiftMonth(-1)
+const nextMonth = () => shiftMonth(1)
+const goToday = () => {
+  pickerDate.value = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  showToast('已定位至今天')
+}
+const jumpToMonth = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number)
+  if (!y || !m) return
+  pickerDate.value = new Date(y, m - 1, 1)
 }
 
-const getHolidayColorClass = (isoDate: string) => {
-  if (isoDate === '2024-10-01' || isoDate === '2024-10-11') return 'text-tertiary font-bold'
-  if (isoDate === '2024-10-10') return 'text-secondary font-bold'
-  if (isoDate === '2024-10-08' || isoDate === '2024-10-23') return 'text-primary font-medium'
-  return ''
+const formattedSelectedDate = computed(() => {
+  const d = selectedDateObj.value
+  const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${weekdays[d.getDay()] || ''}`
+})
+
+const fixedSolarHolidays: Record<string, string> = {
+  '01-01': '元旦',
+  '05-01': '劳动节',
+  '10-01': '国庆',
 }
 
-// 每日流水数据模拟字典
-const daySummaryMap: Record<string, { text: string; isIncome: boolean; dotClass: string }> = {
-  '2024-10-01': { text: '-1.2k', isIncome: false, dotClass: 'bg-tertiary' },
-  '2024-10-02': { text: '-¥460', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-03': { text: '-¥89', isIncome: false, dotClass: 'bg-outline-variant' },
-  '2024-10-04': { text: '-¥312', isIncome: false, dotClass: 'bg-secondary' },
-  '2024-10-05': { text: '+2.0k', isIncome: true, dotClass: 'bg-secondary' },
-  '2024-10-06': { text: '-¥120', isIncome: false, dotClass: 'bg-outline' },
-  '2024-10-07': { text: '-¥68', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-08': { text: '-¥420', isIncome: false, dotClass: 'bg-secondary' },
-  '2024-10-09': { text: '-¥56', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-10': { text: '+24k', isIncome: true, dotClass: 'bg-secondary' },
-  '2024-10-11': { text: '-¥530', isIncome: false, dotClass: 'bg-tertiary' },
-  '2024-10-12': { text: '-¥210', isIncome: false, dotClass: 'bg-outline-variant' },
-  '2024-10-13': { text: '-¥88', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-14': { text: '-¥45', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-15': { text: '-¥610', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-16': { text: '-¥78', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-17': { text: '-¥135', isIncome: false, dotClass: 'bg-secondary' },
-  '2024-10-18': { text: '-¥420', isIncome: false, dotClass: 'bg-outline' },
-  '2024-10-19': { text: '-¥890', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-20': { text: '+2.5k', isIncome: true, dotClass: 'bg-secondary' },
-  '2024-10-21': { text: '-¥92', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-22': { text: '-¥146', isIncome: false, dotClass: 'bg-outline' },
-  '2024-10-23': { text: '-¥298', isIncome: false, dotClass: 'bg-secondary' },
-  '2024-10-24': { text: '-¥54', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-25': { text: '-¥540', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-26': { text: '-¥180', isIncome: false, dotClass: 'bg-outline-variant' },
-  '2024-10-27': { text: '-¥72', isIncome: false, dotClass: 'bg-primary-container' },
-  '2024-10-28': { text: '-¥388.6', isIncome: false, dotClass: 'bg-primary' }
+const getDayTag = (isoDate: string, isTodayFlag?: boolean) => {
+  if (isTodayFlag || isoDate === todayIso) return '今天'
+  return fixedSolarHolidays[isoDate.slice(5)] || ''
+}
+
+const getDayTagClass = (isoDate: string, isTodayFlag?: boolean) => {
+  if (isTodayFlag || isoDate === todayIso) return 'text-primary font-bold'
+  return 'text-tertiary font-semibold'
+}
+
+const formatCompactAmount = (val: number) => {
+  if (val >= 10000) return `${(val / 1000).toFixed(1)}k`
+  if (val >= 1000) return `${(val / 1000).toFixed(1)}k`
+  return `¥${Math.round(val * 10) / 10}`
 }
 
 const getDayTransactionSummary = (isoDate: string) => {
-  return daySummaryMap[isoDate]
+  const day = calendarData.value?.days?.[isoDate]
+  if (!day || day.count === 0) return null
+  if (day.expense > 0) {
+    return {
+      text: `-${formatCompactAmount(day.expense)}`,
+      isIncome: false,
+      dotClass: day.expense >= 500 ? 'bg-tertiary' : 'bg-primary',
+    }
+  }
+  return {
+    text: `+${formatCompactAmount(day.income)}`,
+    isIncome: true,
+    dotClass: 'bg-secondary',
+  }
 }
 
 const getDayTileClass = (item: any) => {
-  const isSelected = item.isSelected
-  if (isSelected) {
+  if (item.isSelected) {
     return 'bg-primary-fixed/60 shadow-xs border-primary border-2 cursor-pointer'
   }
   if (item.isToday) {
@@ -553,136 +622,180 @@ const getDayTileClass = (item: any) => {
 const onDayClick = (props: any, item: any) => {
   if (props?.onClick) props.onClick()
   if (item.isoDate) {
-    const d = new Date(item.isoDate)
-    pickerDate.value = d
-    showToast(`已切换至 ${item.isoDate}`)
+    const [y, m, d] = String(item.isoDate).split('-').map(Number)
+    if (y && m && d) {
+      pickerDate.value = new Date(y, m - 1, d)
+    }
   }
 }
 
-// 选定日期的流水列表数据
-const dailyBillsStore = reactive<Record<string, CalendarBill[]>>({
-  '2024-10-28': [
-    { id: '1', title: '早餐咖啡配燕麦奶', time: '08:30', category: '餐饮美食', amount: 28.00, type: '支出', icon: 'coffee' },
-    { id: '2', title: '商务工作日简餐', time: '12:45', category: '餐饮美食', amount: 32.00, type: '支出', icon: 'restaurant' },
-    { id: '3', title: '盒马鲜生生鲜与日用', time: '18:42', category: '居家生活', amount: 328.60, type: '支出', icon: 'shopping_basket', isOcr: true }
-  ],
-  '2024-10-10': [
-    { id: '4', title: '月度基本薪酬与季度绩效奖', time: '10:00', category: '工资收入', amount: 24000.00, type: '收入', icon: 'payments' }
-  ],
-  '2024-10-01': [
-    { id: '5', title: '节假日聚餐采买与生鲜水果', time: '17:30', category: '生鲜食品', amount: 1200.00, type: '支出', icon: 'celebration' }
-  ]
+const activeDayTransactions = computed<CalendarTransaction[]>(() => {
+  const list = calendarData.value?.transactions ?? []
+  return list.filter(tx => tx.date === selectedDateStr.value)
 })
 
-const activeDayTransactions = computed(() => {
-  const d = pickerDate.value ? new Date(pickerDate.value) : new Date(2024, 9, 28)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const dateStr = `${y}-${m}-${String(d.getDate()).padStart(2, '0')}`
-  return dailyBillsStore[dateStr] || [
-    { id: 'def-1', title: '全家便利店日用采买', time: '14:20', category: '日常生活', amount: 42.50, type: '支出', icon: 'storefront' }
-  ]
-})
+const activeDayExpense = computed(() =>
+  activeDayTransactions.value.filter(b => b.type === 'expense').reduce((acc, b) => acc + b.amount, 0)
+)
+const activeDayIncome = computed(() =>
+  activeDayTransactions.value.filter(b => b.type === 'income').reduce((acc, b) => acc + b.amount, 0)
+)
 
-const activeDayExpense = computed(() => {
-  return activeDayTransactions.value
-    .filter(b => b.type === '支出')
-    .reduce((acc, b) => acc + b.amount, 0)
-})
-
-const activeDayIncome = computed(() => {
-  return activeDayTransactions.value
-    .filter(b => b.type === '收入')
-    .reduce((acc, b) => acc + b.amount, 0)
-})
-
-// 快速添加单笔
-const quickInput = ref('')
-const handleQuickSubmit = () => {
-  const txt = quickInput.value.trim()
-  if (!txt) return
-
-  const match = txt.match(/\d+(\.\d+)?/)
-  const amt = match ? parseFloat(match[0]) : 25.00
-  const title = txt.replace(/\d+(\.\d+)?/, '').trim() || '日常消费'
-
-  const d = pickerDate.value ? new Date(pickerDate.value) : new Date(2024, 9, 28)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const dateStr = `${y}-${m}-${String(d.getDate()).padStart(2, '0')}`
-
-  if (!dailyBillsStore[dateStr]) dailyBillsStore[dateStr] = []
-  dailyBillsStore[dateStr].push({
-    id: `b-${Date.now()}`,
-    title,
-    time: new Date().toTimeString().slice(0, 5),
-    category: '日常生活',
-    amount: amt,
-    type: '支出',
-    icon: 'shopping_cart'
-  })
-
-  quickInput.value = ''
-  showToast(`已录入「${title}」¥${amt.toFixed(2)}`)
+const getBillIcon = (bill: CalendarTransaction) => {
+  if (bill.type === 'income') return 'payments'
+  const catName = bill.category?.parent_name || bill.category?.name || ''
+  if (catName.includes('餐') || catName.includes('食')) return 'restaurant'
+  if (catName.includes('生鲜') || catName.includes('买')) return 'shopping_basket'
+  if (catName.includes('交通') || catName.includes('车')) return 'directions_car'
+  if (catName.includes('医')) return 'medical_services'
+  if (catName.includes('居') || catName.includes('水电')) return 'bolt'
+  return 'receipt_long'
 }
 
-// 弹窗
+const buildOccurredAtForSelectedDate = () => {
+  const now = new Date()
+  const hh = String(now.getHours()).padStart(2, '0')
+  const mm = String(now.getMinutes()).padStart(2, '0')
+  const ss = String(now.getSeconds()).padStart(2, '0')
+  return `${selectedDateStr.value} ${hh}:${mm}:${ss}`
+}
+
+// 快速添加单笔（直接写入后端）
+const quickInput = ref('')
+const quickSubmitting = ref(false)
+const handleQuickSubmit = async () => {
+  const txt = quickInput.value.trim()
+  if (!txt || quickSubmitting.value) return
+  const ledgerId = ledgerStore.currentLedgerId
+  if (!ledgerId) { showToast('请先选择账本'); return }
+
+  const match = txt.match(/\d+(\.\d{1,2})?/)
+  if (!match) { showToast('请包含金额数字，例如：晚餐 68'); return }
+  const amt = parseFloat(match[0])
+  if (!Number.isFinite(amt) || amt < 0.01) { showToast('金额必须大于等于 0.01'); return }
+  const title = txt.replace(match[0], '').trim() || '日常消费'
+
+  quickSubmitting.value = true
+  try {
+    if (!categoryGroups.value.length || !accounts.value.length) {
+      await loadRefs()
+    }
+    const defaultCategory = flattenLeaves(categoryGroups.value.filter(g => g.type === 'expense'))[0]
+    const defaultAccount = accounts.value[0]
+    if (!defaultCategory) { showToast('分类尚未加载完成，请稍后重试'); return }
+    if (!defaultAccount) { showToast('暂无支付账户，请先前往“个人设置”添加支付方式'); return }
+
+    await transactionApi.create(ledgerId, {
+      type: 'expense',
+      amount: amt,
+      category_id: defaultCategory.id,
+      account_id: defaultAccount.id,
+      occurred_at: buildOccurredAtForSelectedDate(),
+      merchant: title,
+      source: 'manual',
+    })
+    quickInput.value = ''
+    window.dispatchEvent(new Event('transactions-updated'))
+    showToast(`已为 ${selectedDateStr.value} 记入「${title}」¥${money(amt)}`)
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '快速记账失败')
+  } finally {
+    quickSubmitting.value = false
+  }
+}
+
+// 新增弹窗
 const addDialogOpen = ref(false)
-const modalType = ref<'支出' | '收入'>('支出')
+const modalType = ref<CategoryType>('expense')
 const modalAmount = ref('')
 const modalTitle = ref('')
-const modalCategory = ref('餐饮美食')
-const modalMember = ref('林知栖')
+const modalCategoryId = ref<number | null>(null)
+const modalAccountId = ref<number | null>(null)
+const modalSubmitting = ref(false)
+const modalError = ref('')
 
-const openAddDialog = () => {
+const modalCategoryOptions = computed(() =>
+  flattenLeaves(categoryGroups.value.filter(g => g.type === modalType.value)).map(leaf => ({
+    label: `${leaf.parentName} · ${leaf.name}`,
+    value: leaf.id,
+  }))
+)
+const accountOptions = computed(() => accounts.value.map(a => ({ label: a.name, value: a.id })))
+
+watch(modalType, () => {
+  modalCategoryId.value = modalCategoryOptions.value[0]?.value ?? null
+})
+
+const openAddDialog = async () => {
   modalAmount.value = ''
   modalTitle.value = ''
-  modalType.value = '支出'
+  modalType.value = 'expense'
+  modalError.value = ''
   addDialogOpen.value = true
+  await loadRefs()
+  modalCategoryId.value = modalCategoryOptions.value[0]?.value ?? null
+  modalAccountId.value = accountOptions.value[0]?.value ?? null
 }
 
-const submitModal = () => {
+const submitModal = async () => {
+  if (modalSubmitting.value) return
+  const ledgerId = ledgerStore.currentLedgerId
+  modalError.value = ''
+  if (!ledgerId) { modalError.value = '请先选择账本'; return }
   const amt = parseFloat(modalAmount.value)
-  if (!amt || !modalTitle.value) {
-    alert('请填写完整金额与用途')
-    return
+  if (!Number.isFinite(amt) || amt < 0.01) { modalError.value = '请输入有效金额（至少 0.01）'; return }
+  if (!modalCategoryId.value) { modalError.value = '请选择分类'; return }
+  if (!modalAccountId.value) { modalError.value = '请选择支付账户'; return }
+
+  modalSubmitting.value = true
+  try {
+    await transactionApi.create(ledgerId, {
+      type: modalType.value,
+      amount: amt,
+      category_id: modalCategoryId.value,
+      account_id: modalAccountId.value,
+      occurred_at: buildOccurredAtForSelectedDate(),
+      merchant: modalTitle.value.trim() || undefined,
+      source: 'manual',
+    })
+    addDialogOpen.value = false
+    window.dispatchEvent(new Event('transactions-updated'))
+    showToast(`已成功为 ${selectedDateStr.value} 记入 ¥${money(amt)}`)
+  } catch (e) {
+    modalError.value = e instanceof Error ? e.message : '记账失败，请重试'
+  } finally {
+    modalSubmitting.value = false
   }
-
-  const d = pickerDate.value ? new Date(pickerDate.value) : new Date(2024, 9, 28)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const dateStr = `${y}-${m}-${String(d.getDate()).padStart(2, '0')}`
-
-  if (!dailyBillsStore[dateStr]) dailyBillsStore[dateStr] = []
-  dailyBillsStore[dateStr].unshift({
-    id: `b-${Date.now()}`,
-    title: modalTitle.value,
-    time: new Date().toTimeString().slice(0, 5),
-    category: modalCategory.value,
-    amount: amt,
-    type: modalType.value,
-    icon: 'restaurant'
-  })
-
-  addDialogOpen.value = false
-  showToast(`已成功为 ${dateStr} 记入 ¥${amt.toFixed(2)}`)
 }
 
-const showBillDetail = (bill: CalendarBill) => {
-  showToast(`查看流水: ${bill.title} ¥${bill.amount.toFixed(2)}`)
+const showBillDetail = (bill: CalendarTransaction) => {
+  const title = bill.merchant || bill.note || bill.category?.name || '收支记录'
+  const acc = bill.account?.name || '已删除账户'
+  showToast(`${title} · ¥${money(bill.amount)} · ${acc}`)
 }
 
-// Toast
 const toastVisible = ref(false)
 const toastText = ref('')
 const showToast = (msg: string) => {
   toastText.value = msg
   toastVisible.value = true
 }
+
+onMounted(() => {
+  void loadRefs()
+  void loadCalendar()
+  window.addEventListener('transactions-updated', loadCalendar)
+  window.addEventListener('payment-accounts-updated', loadRefs)
+})
+
+onUnmounted(() => {
+  requestVersion++
+  window.removeEventListener('transactions-updated', loadCalendar)
+  window.removeEventListener('payment-accounts-updated', loadRefs)
+})
 </script>
 
 <style scoped>
-/* Vuetify v-date-picker 宽屏金融月历定制 */
 .vuetify-financial-datepicker {
   width: 100% !important;
   max-width: 100% !important;
@@ -721,6 +834,7 @@ const showToast = (msg: string) => {
   display: flex !important;
   align-items: stretch !important;
   justify-content: stretch !important;
+  cursor: pointer !important;
 }
 
 .calendar-day-tile {
@@ -735,10 +849,6 @@ const showToast = (msg: string) => {
   cursor: pointer !important;
   transform: translateY(-1px);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
-}
-
-.vuetify-financial-datepicker :deep(.v-date-picker-month__day) {
-  cursor: pointer !important;
 }
 
 .vuetify-financial-datepicker :deep(.v-date-picker-month__day-btn) {

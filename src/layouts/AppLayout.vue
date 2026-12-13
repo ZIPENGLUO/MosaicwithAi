@@ -72,7 +72,7 @@
           <div class="flex items-center justify-between text-secondary">
             <div class="flex items-center gap-1">
               <span class="material-symbols-outlined text-xs">spa</span>
-              <span class="font-label-sm text-[11px] font-semibold">本月财务平和度</span>
+              <span class="font-label-sm text-[11px] font-semibold">本月财务平和度（演示）</span>
             </div>
             <span class="font-label-sm text-[10px] text-on-surface-variant">88% · 恬适</span>
           </div>
@@ -100,7 +100,7 @@
             <div class="flex flex-col min-w-0">
               <div class="flex items-center gap-1">
                 <span class="font-label-md text-xs text-on-surface font-semibold truncate leading-tight">{{ displayName }}</span>
-                <span class="px-1 py-0.2 rounded bg-primary/10 text-primary text-[9px] font-mono leading-tight">户主</span>
+                <span v-if="currentUserRoleLabel" class="px-1 py-0.2 rounded bg-primary/10 text-primary text-[9px] font-mono leading-tight">{{ currentUserRoleLabel }}</span>
               </div>
               <span class="font-label-sm text-[10px] text-on-surface-variant truncate leading-none mt-0.5">{{ userEmail }}</span>
               <span class="font-label-sm text-[9px] text-secondary leading-none mt-0.5">隐私隔离保护中</span>
@@ -346,6 +346,11 @@ async function submitCreateLedger() {
 // ===== 当前登录用户（真实数据） =====
 const displayName = computed(() => authStore.displayName || '未登录')
 const userEmail = computed(() => authStore.user?.email ?? '')
+const currentUserRoleLabel = computed(() => {
+  const uid = authStore.user?.id
+  if (!uid) return ''
+  return ledgerStore.currentMembers.find(m => m.id === uid)?.roleLabel ?? ''
+})
 
 /** 退出登录：清 token 后回登录页 */
 const handleLogout = async () => {
@@ -450,7 +455,11 @@ const isActive = (path: string) => {
 }
 
 const currentTitle = computed(() => {
-  if (route.path === '/home') return '早安，知栖！'
+  if (route.path === '/home') {
+    const hour = new Date().getHours()
+    const greet = hour < 12 ? '早安' : hour < 18 ? '午安' : '晚上好'
+    return `${greet}，${displayName.value}！`
+  }
   const match = navItems.value.find(item => item.to === route.path)
   if (match) return match.title
   if (route.path === '/settings') return '个人中心设置'

@@ -9,6 +9,15 @@
 import { api, setToken, setStoredUser } from './client'
 import type { AuthResult, LoginPayload, RegisterPayload, User } from '../interfaces'
 
+export interface SendEmailCodeResult {
+  expires_in: number
+  cooldown: number
+}
+
+export interface EmailCodeLoginResult extends AuthResult {
+  is_new_user?: boolean
+}
+
 /**
  * 登录
  * 邮箱或密码错误时后端返回 401 —— 这是"正常业务失败"，
@@ -17,6 +26,19 @@ import type { AuthResult, LoginPayload, RegisterPayload, User } from '../interfa
 export async function login(email: string, password: string): Promise<AuthResult> {
   const payload: LoginPayload = { email, password }
   const data = await api.post<AuthResult>('/auth/login', payload, false)
+  setToken(data.token)
+  setStoredUser(data.user)
+  return data
+}
+
+/** 发送邮箱登录验证码（5分钟有效，60秒冷却） */
+export async function sendEmailCode(email: string): Promise<SendEmailCodeResult> {
+  return api.post<SendEmailCodeResult>('/auth/email-code/send', { email }, false)
+}
+
+/** 邮箱验证码登录（未注册邮箱自动注册并签发 JWT） */
+export async function loginByCode(email: string, code: string): Promise<EmailCodeLoginResult> {
+  const data = await api.post<EmailCodeLoginResult>('/auth/login-by-code', { email, code }, false)
   setToken(data.token)
   setStoredUser(data.user)
   return data
@@ -35,7 +57,7 @@ export async function me(): Promise<User> {
   return api.get<User>('/auth/me')
 }
 
-export async function updateProfile(payload: { name: string; email: string; current_password?: string; avatar?: string | null }): Promise<User> {
+export async function updateProfile(payload: { name: string; email?: string; current_password?: string; avatar?: string | null }): Promise<User> {
   const user = await api.put<User>('/auth/me', payload)
   setStoredUser(user)
   return user
