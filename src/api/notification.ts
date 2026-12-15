@@ -3,7 +3,7 @@ export interface Notice {
   id: number
   invitation_id: number | null
   type: string
-  data: { title?: string; message?: string }
+  data: { title?: string; message?: string; level?: string; [key: string]: any }
 }
 export const notificationApi = {
   list: () => api.get<Notice[]>('/notifications'),

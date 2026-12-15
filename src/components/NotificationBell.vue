@@ -9,13 +9,22 @@
       <p v-if="error" role="alert" class="text-red-600 text-xs mb-2">{{ error }}</p>
       <p v-if="!items.length && !error" class="text-xs text-on-surface-variant">暂无待处理通知</p>
       <div v-for="item in items" :key="item.id" class="py-3 border-t border-outline-variant/30 text-sm">
-        <p>{{ item.data.title || item.data.message || '新通知' }}</p>
-        <div class="flex gap-3 mt-2">
+        <div class="flex items-start gap-2">
+          <span
+            v-if="item.type === 'budget_alert'"
+            class="material-symbols-outlined text-base shrink-0 mt-0.5"
+            :class="item.data?.level === 'exceeded' ? 'text-error' : 'text-primary'"
+          >
+            {{ item.data?.level === 'exceeded' ? 'error' : 'warning' }}
+          </span>
+          <p class="text-xs leading-relaxed text-on-surface">{{ item.data.title || item.data.message || '新通知' }}</p>
+        </div>
+        <div class="flex gap-3 mt-2 text-xs">
           <template v-if="item.invitation_id">
-            <button :disabled="busy !== null" class="text-primary" @click="respond(item, 'accept')">接受</button>
-            <button :disabled="busy !== null" @click="respond(item, 'reject')">拒绝</button>
+            <button :disabled="busy !== null" class="text-primary font-semibold cursor-pointer" @click="respond(item, 'accept')">接受</button>
+            <button :disabled="busy !== null" class="text-on-surface-variant cursor-pointer" @click="respond(item, 'reject')">拒绝</button>
           </template>
-          <button v-else :disabled="busy !== null" @click="respond(item)">知道了</button>
+          <button v-else :disabled="busy !== null" class="text-primary font-semibold cursor-pointer" @click="respond(item)">知道了</button>
         </div>
       </div>
     </section>
@@ -47,6 +56,18 @@ async function respond(item: Notice, action?: 'accept' | 'reject') {
   } catch (e) { error.value = e instanceof Error ? e.message : '处理失败' }
   finally { busy.value = null }
 }
-onMounted(() => { void load(); timer = setInterval(() => { void load() }, 30000) })
-onUnmounted(() => clearInterval(timer))
+const refreshOnEvent = () => { void load() }
+onMounted(() => {
+  void load()
+  timer = setInterval(() => { void load() }, 30000)
+  window.addEventListener('transactions-updated', refreshOnEvent)
+  window.addEventListener('budgets-updated', refreshOnEvent)
+  window.addEventListener('notifications-updated', refreshOnEvent)
+})
+onUnmounted(() => {
+  clearInterval(timer)
+  window.removeEventListener('transactions-updated', refreshOnEvent)
+  window.removeEventListener('budgets-updated', refreshOnEvent)
+  window.removeEventListener('notifications-updated', refreshOnEvent)
+})
 </script>

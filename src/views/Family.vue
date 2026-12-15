@@ -72,20 +72,34 @@
       <!-- 指标 2: 共同预算池 -->
       <div class="p-4 rounded-xl bg-surface-container-lowest shadow-sm border border-outline-variant/20 flex flex-col justify-between hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between mb-1">
-          <span class="text-xs text-on-surface-variant font-medium">{{ ledgerStore.hasMultipleMembers ? '家庭共同预算池' : '本期支出预算' }}</span>
+          <span class="text-xs text-on-surface-variant font-medium">{{ ledgerStore.hasMultipleMembers ? '共同月度总预算' : '本月总预算' }}</span>
           <div class="w-7 h-7 rounded-full bg-secondary/10 text-secondary flex items-center justify-center">
             <span class="material-symbols-outlined text-sm">pie_chart</span>
           </div>
         </div>
         <div class="flex flex-col gap-1">
-          <div class="flex items-baseline gap-1">
-            <span class="text-sm font-headline-sm text-on-surface-variant">¥</span>
-            <span class="font-amount-display text-2xl font-bold text-on-surface">20,000</span>
-          </div>
-          <div class="flex items-center justify-between text-[11px] text-on-surface-variant">
-            <span>已共同支出 68.5%</span>
-            <span class="text-secondary font-semibold">余 ¥6,300</span>
-          </div>
+          <template v-if="budgetSummary?.overall">
+            <div class="flex items-baseline gap-1">
+              <span class="text-sm font-headline-sm text-on-surface-variant">¥</span>
+              <span class="font-amount-display text-2xl font-bold text-on-surface">{{ budgetSummary.overall.amount.toLocaleString('zh-CN') }}</span>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-on-surface-variant">
+              <span>已共同支出 {{ budgetSummary.overall.percent }}%</span>
+              <span :class="budgetSummary.overall.remaining < 0 ? 'text-error font-semibold' : 'text-secondary font-semibold'">
+                {{
+                  budgetSummary.overall.remaining < 0
+                    ? `超 ¥${Math.abs(budgetSummary.overall.remaining).toLocaleString('zh-CN')}`
+                    : `余 ¥${budgetSummary.overall.remaining.toLocaleString('zh-CN')}`
+                }}
+              </span>
+            </div>
+          </template>
+          <template v-else>
+            <div class="text-sm font-semibold text-on-surface-variant py-1">暂未设置总预算</div>
+            <router-link to="/home" class="text-[11px] text-primary hover:underline no-underline">
+              前往首页概览配置预算 →
+            </router-link>
+          </template>
         </div>
       </div>
 
@@ -472,15 +486,38 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useLedgerStore } from '../stores/ledger'
 import { useAuthStore } from '../stores/auth'
 import { notificationApi } from '../api/notification'
 import { ledgerApi } from '../api/ledger'
+import { budgetApi, type BudgetSummary } from '../api/budget'
 
 const ledgerStore = useLedgerStore()
 const authStore = useAuthStore()
 const isOwner = computed(() => ledgerStore.currentLedgerConfig?.owner_id === authStore.user?.id)
+const budgetSummary = ref<BudgetSummary | null>(null)
+
+async function loadFamilyBudget() {
+  const id = ledgerStore.currentLedgerId
+  if (!id) { budgetSummary.value = null; return }
+  try {
+    budgetSummary.value = await budgetApi.get(id)
+  } catch {
+    budgetSummary.value = null
+  }
+}
+
+watch(() => ledgerStore.currentLedgerId, () => { void loadFamilyBudget() })
+onMounted(() => {
+  void loadFamilyBudget()
+  window.addEventListener('transactions-updated', loadFamilyBudget)
+  window.addEventListener('budgets-updated', loadFamilyBudget)
+})
+onUnmounted(() => {
+  window.removeEventListener('transactions-updated', loadFamilyBudget)
+  window.removeEventListener('budgets-updated', loadFamilyBudget)
+})
 const inviting = ref(false)
 const changingRole = ref(false)
 async function changeRole(userId: string, role: string) {

@@ -72,12 +72,12 @@
           <div class="flex items-center justify-between text-secondary">
             <div class="flex items-center gap-1">
               <span class="material-symbols-outlined text-xs">spa</span>
-              <span class="font-label-sm text-[11px] font-semibold">本月财务平和度（演示）</span>
+              <span class="font-label-sm text-[11px] font-semibold">本月财务平和度</span>
             </div>
-            <span class="font-label-sm text-[10px] text-on-surface-variant">88% · 恬适</span>
+            <span class="font-label-sm text-[10px] text-on-surface-variant">{{ peaceScoreText }}</span>
           </div>
           <div class="w-full bg-surface-container-highest h-1 rounded-full overflow-hidden">
-            <div class="bg-secondary h-full rounded-full" style="width: 88%;"></div>
+            <div class="h-full rounded-full transition-all" :class="peaceBarClass" :style="{ width: peaceBarWidth }"></div>
           </div>
         </div>
 
@@ -289,7 +289,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useLedgerStore } from '../stores/ledger'
@@ -298,6 +298,7 @@ import { useAuthStore } from '../stores/auth'
 import { categoryApi, flattenLeaves } from '../api/category'
 import { accountApi } from '../api/account'
 import { transactionApi, localDateTime } from '../api/transaction'
+import { budgetApi, type BudgetPeaceScore } from '../api/budget'
 import type { CategoryGroup, CategoryType } from '../interfaces'
 
 interface NavItem {
@@ -358,14 +359,48 @@ const handleLogout = async () => {
   router.replace('/login')
 }
 
+const peaceScore = ref<BudgetPeaceScore>({ score: null, label: '未设预算', level: 'unset' })
+const peaceScoreText = computed(() =>
+  peaceScore.value.score !== null ? `${peaceScore.value.score}分 · ${peaceScore.value.label}` : peaceScore.value.label
+)
+const peaceBarWidth = computed(() => (peaceScore.value.score !== null ? `${peaceScore.value.score}%` : '0%'))
+const peaceBarClass = computed(() => {
+  if (peaceScore.value.level === 'danger') return 'bg-error'
+  if (peaceScore.value.level === 'warn') return 'bg-primary'
+  return 'bg-secondary'
+})
+
+async function loadPeaceScore() {
+  const id = ledgerStore.currentLedgerId
+  if (!id) {
+    peaceScore.value = { score: null, label: '未设预算', level: 'unset' }
+    return
+  }
+  try {
+    const summary = await budgetApi.get(id)
+    peaceScore.value = summary.peace_score
+  } catch {
+    // 静默兜底，避免影响导航栏渲染
+  }
+}
+
+watch(() => ledgerStore.currentLedgerId, () => { void loadPeaceScore() })
+
 // 布局挂载时拉取真实账本列表（登录后才有数据）
 onMounted(() => {
   ledgerStore.loadLedgers()
   loadCategories()
   loadAccounts()
+  void loadPeaceScore()
   window.addEventListener('payment-accounts-updated', loadAccounts)
+  window.addEventListener('transactions-updated', loadPeaceScore)
+  window.addEventListener('budgets-updated', loadPeaceScore)
 })
-onUnmounted(() => window.removeEventListener('payment-accounts-updated', loadAccounts))
+onUnmounted(() => {
+  window.removeEventListener('payment-accounts-updated', loadAccounts)
+  window.removeEventListener('transactions-updated', loadPeaceScore)
+  window.removeEventListener('budgets-updated', loadPeaceScore)
+})
 
 const currentLedger = computed({
   get: () => ledgerStore.currentLedger,
@@ -500,6 +535,7 @@ const saveQuickBill = async () => {
     dialog.value = false
     quickBill.value.amount = ''; quickBill.value.remark = ''; quickBill.value.categoryId = null
     window.dispatchEvent(new Event('transactions-updated'))
+    window.dispatchEvent(new Event('notifications-updated'))
   } catch (e) { quickBillError.value = e instanceof Error ? e.message : '记账失败，请重试' }
   finally { savingQuickBill.value = false }
 }

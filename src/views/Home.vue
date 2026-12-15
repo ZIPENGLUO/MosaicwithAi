@@ -158,50 +158,104 @@
           <div
             class="bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-outline-variant/30 flex flex-col justify-between h-full"
           >
-            <div class="flex items-center justify-between shrink-0 mb-2">
+            <div class="flex items-center justify-between shrink-0 mb-2 gap-2">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-primary text-lg">track_changes</span>
-                <h3 class="font-headline-sm text-base font-bold text-on-surface">预算执行监控（演示）</h3>
+                <h3 class="font-headline-sm text-base font-bold text-on-surface">预算执行监控</h3>
               </div>
-              <span class="font-label-md text-xs text-on-surface-variant font-medium">4月 (余 9 天)</span>
+              <div class="flex items-center gap-2">
+                <span class="font-label-md text-xs text-on-surface-variant font-medium">
+                  {{ budgetMonthLabel }} (余 {{ budgetDaysRemaining }} 天)
+                </span>
+                <button
+                  v-if="canManageBudget"
+                  type="button"
+                  class="px-2.5 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors cursor-pointer"
+                  @click="openBudgetModal"
+                >
+                  配置预算
+                </button>
+              </div>
             </div>
 
             <!-- 宏观总额度条 -->
             <div
               class="p-3.5 rounded-xl bg-surface-container-low flex flex-col gap-2 my-2 border border-outline-variant/20"
             >
-              <div class="flex items-center justify-between text-sm">
-                <span class="text-on-surface-variant">月度总预算额度</span>
-                <span class="font-amount-table font-bold text-on-surface text-base">¥18,000.00</span>
-              </div>
-              <div class="relative w-full h-2.5 rounded-full bg-surface-container-highest overflow-hidden">
-                <div
-                  class="absolute left-0 top-0 h-full rounded-full bg-gradient-to-r from-primary-fixed-dim via-primary-container to-primary"
-                  style="width: 69.3%"
-                ></div>
-              </div>
-              <div class="flex items-center justify-between text-xs">
-                <span class="text-on-surface-variant">已用 <strong class="text-on-surface font-bold">69.3%</strong></span>
-                <span class="text-primary font-bold">剩余可用 ¥5,519.50</span>
-              </div>
+              <template v-if="budgetSummary?.overall">
+                <div class="flex items-center justify-between text-sm">
+                  <span class="text-on-surface-variant">月度总预算额度</span>
+                  <span class="font-amount-table font-bold text-on-surface text-base">
+                    ¥{{ money(budgetSummary.overall.amount) }}
+                  </span>
+                </div>
+                <div class="relative w-full h-2.5 rounded-full bg-surface-container-highest overflow-hidden">
+                  <div
+                    class="absolute left-0 top-0 h-full rounded-full transition-all"
+                    :style="{
+                      width: Math.min(100, budgetSummary.overall.percent) + '%',
+                      background: budgetStatusColor(budgetSummary.overall.status)
+                    }"
+                  ></div>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-on-surface-variant">
+                    已用 <strong class="text-on-surface font-bold">{{ budgetSummary.overall.percent }}%</strong>
+                    <span class="ml-1 text-on-surface-variant">(¥{{ money(budgetSummary.overall.spent) }})</span>
+                  </span>
+                  <span
+                    class="font-bold"
+                    :class="budgetSummary.overall.remaining < 0 ? 'text-error' : 'text-primary'"
+                  >
+                    {{
+                      budgetSummary.overall.remaining < 0
+                        ? `已超支 ¥${money(Math.abs(budgetSummary.overall.remaining))}`
+                        : `剩余可用 ¥${money(budgetSummary.overall.remaining)}`
+                    }}
+                  </span>
+                </div>
+              </template>
+              <template v-else>
+                <div class="flex items-center justify-between text-sm">
+                  <span class="text-on-surface-variant">月度总预算额度</span>
+                  <span class="text-xs text-on-surface-variant">尚未配置</span>
+                </div>
+                <div class="flex items-center justify-between text-xs pt-1">
+                  <span class="text-on-surface-variant">本月累计支出 ¥{{ money(budgetSummary?.total_spent ?? summary.expense) }}</span>
+                  <button
+                    v-if="canManageBudget"
+                    type="button"
+                    class="text-primary font-semibold hover:underline cursor-pointer"
+                    @click="openBudgetModal"
+                  >
+                    立即设置总预算 →
+                  </button>
+                </div>
+              </template>
             </div>
 
-            <!-- 核心分类进度列表 (6项全面覆盖) -->
-            <div class="flex flex-col gap-3 my-auto">
-              <div v-for="b in budgetItems" :key="b.name" class="flex items-center justify-between gap-3 text-sm">
+            <!-- 核心分类进度列表 -->
+            <div v-if="budgetCategoryItems.length > 0" class="flex flex-col gap-3 my-auto">
+              <div v-for="b in budgetCategoryItems" :key="b.id" class="flex items-center justify-between gap-3 text-sm">
                 <span class="text-xs font-semibold text-on-surface w-20 truncate">{{ b.name }}</span>
                 <div class="flex-1 bg-surface-container-highest h-2 rounded-full overflow-hidden">
-                  <div class="h-full rounded-full" :style="{ width: b.percent + '%', backgroundColor: b.color }"></div>
+                  <div
+                    class="h-full rounded-full transition-all"
+                    :style="{ width: Math.min(100, b.percent) + '%', backgroundColor: b.color }"
+                  ></div>
                 </div>
-                <div class="flex items-center gap-1.5 w-24 justify-end shrink-0">
+                <div class="flex items-center gap-1.5 w-28 justify-end shrink-0">
                   <span class="font-amount-table text-xs font-bold" :style="{ color: b.color }">{{ b.percent }}%</span>
-                  <span class="font-amount-table text-[11px] text-on-surface-variant">({{ b.spent }})</span>
+                  <span class="font-amount-table text-[11px] text-on-surface-variant">(¥{{ Math.round(b.spent).toLocaleString('zh-CN') }})</span>
                 </div>
               </div>
+            </div>
+            <div v-else class="py-6 text-center text-xs text-on-surface-variant my-auto">
+              暂未设置一级分类预算（可点击右上角“配置预算”按餐饮、居家等大类精细控制）
             </div>
 
             <div class="p-2.5 rounded-xl bg-surface-container text-center mt-3">
-              <span class="font-label-sm text-xs text-on-surface-variant">💡 提示：餐饮美食支出达上限 78%，其余各项均在稳健安全区</span>
+              <span class="font-label-sm text-xs text-on-surface-variant">💡 {{ budgetSummary?.tip || '点击“配置预算”即可启用自动警戒与超支提醒' }}</span>
             </div>
           </div>
 
@@ -310,55 +364,203 @@
           </div>
         </div>
 
-        <!-- 知栖 AI 智能管家洞察卡片 (撑满下半部高度，字体全面放大) -->
+        <!-- 知栖 AI 智能管家洞察卡片 -->
         <div
           class="bg-primary-fixed/20 rounded-2xl p-6 shadow-sm border border-outline-variant/30 flex flex-col justify-between relative overflow-hidden flex-1"
         >
-          <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center justify-between mb-3 gap-2">
             <div class="flex items-center gap-2">
               <span class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-sm">
                 <span class="material-symbols-outlined text-sm">psychology</span>
               </span>
               <span class="font-headline-sm text-base text-on-surface font-bold">知栖 AI 智能财务伴侣</span>
             </div>
-            <span class="text-xs px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold"
-              >演示内容</span
-            >
+            <div class="flex items-center gap-1.5">
+              <span
+                class="text-xs px-2.5 py-0.5 rounded-full font-semibold"
+                :class="aiBadgeClass"
+              >
+                {{ aiStatusBadge }}
+              </span>
+              <button
+                type="button"
+                class="p-1 rounded-lg hover:bg-primary/10 text-primary transition-colors cursor-pointer disabled:opacity-50"
+                title="刷新 AI 诊断"
+                :disabled="aiLoading || !ledgerStore.currentLedgerId"
+                @click="loadAiInsights(true)"
+              >
+                <span class="material-symbols-outlined text-sm" :class="{ 'animate-spin': aiLoading }">refresh</span>
+              </button>
+            </div>
           </div>
 
           <div
             class="p-4 rounded-xl bg-surface-container-lowest/95 backdrop-blur-sm shadow-sm flex flex-col gap-3 text-xs leading-relaxed border border-outline-variant/20 my-auto"
           >
-            <p class="text-on-surface-variant">以下为功能演示，尚未生成真实 AI 分析。</p>
-            <p class="text-on-surface">💡 <strong>餐饮预警：</strong> 聚会与大宗食材支出达上限 78%，周末建议尝试手工轻食烘焙，健康又省心。</p>
-            <p class="text-on-surface pt-2 border-t border-surface-container-high/60">
-              🌿 <strong>目标结余：</strong> 储蓄状态充盈，完全可达成
-              <strong class="text-primary font-bold">¥15,000</strong> 海岛游定投专项！
-            </p>
-            <p class="text-on-surface pt-2 border-t border-surface-container-high/60">
-              📈 <strong>现金流预测：</strong> 预计本月净结余将超预期 12%，当前 6 个月抗风险储备金极充沛。
-            </p>
-            <p class="text-on-surface pt-2 border-t border-surface-container-high/60">
-              🔒 <strong>账本隐私屏障：</strong> 端侧账本多层脱敏隔离，具备主理与记账授权。
+            <div v-if="aiLoading && !aiInsights" class="py-8 text-center text-on-surface-variant">
+              正在结合本月真实流水与预算生成 AI 财务诊断…
+            </div>
+            <template v-else-if="aiInsights">
+              <p class="text-on-surface font-semibold">{{ aiInsights.headline }}</p>
+              <p
+                v-for="(tip, idx) in aiInsights.home_tips"
+                :key="idx"
+                class="text-on-surface pt-2 border-t border-surface-container-high/60 flex items-start gap-1.5"
+              >
+                <span class="material-symbols-outlined text-sm text-primary shrink-0 mt-0.5">{{ tip.icon || 'lightbulb' }}</span>
+                <span><strong>{{ tip.tag }}：</strong>{{ tip.content }}</span>
+              </p>
+            </template>
+            <p v-else class="text-on-surface-variant py-6 text-center">
+              {{ aiError || '暂无诊断数据，请稍后刷新重试' }}
             </p>
           </div>
 
           <div class="flex items-center justify-between pt-3 mt-1 border-t border-surface-container-low text-xs">
-            <span class="text-on-surface-variant font-medium">财务平和度 88% · 恬适健康</span>
-            <span class="text-primary font-bold">AI 分析待接入</span>
+            <span class="text-on-surface-variant font-medium">{{ peaceScoreText }}</span>
+            <span class="text-primary font-semibold truncate max-w-[170px]" :title="aiMetaLabel">
+              {{ aiMetaLabel }}
+            </span>
           </div>
         </div>
       </div>
     </div>
+
+    <!-- 配置月度预算弹窗 -->
+    <v-dialog v-model="budgetDialog" max-width="580" :persistent="savingBudget">
+      <v-card class="rounded-2xl pa-5 bg-surface-container-lowest border border-outline-variant/30">
+        <v-card-title class="font-headline-sm text-lg font-bold text-on-surface px-0 pt-0 flex items-center justify-between">
+          <span>配置月度预算（{{ budgetSummary?.month || currentMonthStr }}）</span>
+          <button
+            type="button"
+            class="text-xs text-on-surface-variant hover:text-on-surface cursor-pointer"
+            :disabled="savingBudget"
+            @click="budgetDialog = false"
+          >
+            关闭
+          </button>
+        </v-card-title>
+        <v-card-text class="px-0 pt-3 flex flex-col gap-4">
+          <p v-if="budgetFormError" class="text-xs text-error bg-error-container/60 px-3 py-2 rounded-lg">
+            {{ budgetFormError }}
+          </p>
+
+          <!-- 月度总预算设置 -->
+          <div class="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/20 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-on-surface">1. 月度总预算额度</span>
+              <button
+                v-if="budgetSummary?.overall"
+                type="button"
+                class="text-xs text-error hover:underline cursor-pointer"
+                :disabled="savingBudget"
+                @click="deleteBudgetById(budgetSummary.overall.id)"
+              >
+                清除总预算
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+              <input
+                v-model="overallForm.amount"
+                type="number"
+                min="1"
+                step="0.01"
+                placeholder="总预算金额 (¥)"
+                class="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-outline-variant/40 text-xs font-amount-table font-bold focus:outline-none focus:border-primary"
+              />
+              <select
+                v-model.number="overallForm.alert_threshold"
+                class="px-3 py-2 rounded-xl bg-white border border-outline-variant/40 text-xs focus:outline-none focus:border-primary"
+              >
+                <option :value="70">70% 警戒提醒</option>
+                <option :value="80">80% 警戒提醒</option>
+                <option :value="90">90% 警戒提醒</option>
+                <option :value="95">95% 警戒提醒</option>
+              </select>
+            </div>
+            <div class="flex justify-end">
+              <button
+                type="button"
+                class="px-4 py-1.5 rounded-xl bg-primary text-on-primary text-xs font-semibold cursor-pointer disabled:opacity-50"
+                :disabled="savingBudget"
+                @click="saveOverallBudget"
+              >
+                {{ savingBudget ? '保存中…' : '保存总预算' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- 一级分类预算设置 -->
+          <div class="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/20 flex flex-col gap-3">
+            <span class="text-xs font-bold text-on-surface">2. 一级支出大类预算（可选）</span>
+
+            <div v-if="budgetSummary?.categories?.length" class="flex flex-col gap-2 max-h-40 overflow-y-auto">
+              <div
+                v-for="cat in budgetSummary.categories"
+                :key="cat.id"
+                class="flex items-center justify-between px-3 py-2 rounded-lg bg-white border border-outline-variant/20 text-xs"
+              >
+                <div>
+                  <span class="font-semibold text-on-surface">{{ cat.name }}</span>
+                  <span class="text-on-surface-variant ml-2 font-mono">¥{{ money(cat.amount) }}（警戒 {{ cat.alert_threshold }}%）</span>
+                </div>
+                <button
+                  type="button"
+                  class="text-error hover:underline cursor-pointer"
+                  :disabled="savingBudget"
+                  @click="deleteBudgetById(cat.id)"
+                >
+                  删除
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center pt-1">
+              <select
+                v-model="catBudgetForm.category_id"
+                class="px-3 py-2 rounded-xl bg-white border border-outline-variant/40 text-xs focus:outline-none focus:border-primary"
+              >
+                <option value="" disabled>选择支出大类</option>
+                <option v-for="g in expenseTopCategories" :key="g.id" :value="String(g.id)">
+                  {{ g.name }}
+                </option>
+              </select>
+              <input
+                v-model="catBudgetForm.amount"
+                type="number"
+                min="1"
+                step="0.01"
+                placeholder="预算额度 (¥)"
+                class="px-3 py-2 rounded-xl bg-white border border-outline-variant/40 text-xs font-amount-table font-bold focus:outline-none focus:border-primary"
+              />
+              <button
+                type="button"
+                class="px-3 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface text-xs font-semibold cursor-pointer disabled:opacity-50"
+                :disabled="savingBudget"
+                @click="saveCategoryBudget"
+              >
+                添加 / 更新分类预算
+              </button>
+            </div>
+          </div>
+        </v-card-text>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import * as echarts from "echarts";
 import { useLedgerStore } from '../stores/ledger';
+import { useAuthStore } from '../stores/auth';
 import { dashboardApi, type Dashboard } from '../api/dashboard';
+import { budgetApi } from '../api/budget';
+import { aiApi, type AiInsightsData } from '../api/ai';
+import { categoryApi } from '../api/category';
+import type { CategoryGroup } from '../interfaces';
 const ledgerStore = useLedgerStore();
+const authStore = useAuthStore();
 const dashboard = ref<Dashboard | null>(null);
 const loading = ref(false);
 const loadError = ref('');
@@ -399,14 +601,193 @@ const activeCategory = ref({
   tag: "最大",
 });
 
-const budgetItems = [
-  { name: "餐饮美食", percent: 78, color: "#d97757", spent: "¥3,900" },
-  { name: "居家生活", percent: 54, color: "#41674c", spent: "¥2,700" },
-  { name: "孩子教育", percent: 62, color: "#88726c", spent: "¥2,480" },
-  { name: "休闲出行", percent: 41, color: "#a7d1b0", spent: "¥820" },
-  { name: "医疗保健", percent: 35, color: "#d97757", spent: "¥350" },
-  { name: "数码订阅", percent: 50, color: "#99462a", spent: "¥500" },
-];
+const budgetSummary = computed(() => dashboard.value?.budget ?? null);
+const currentMonthStr = (() => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+})();
+const budgetMonthLabel = computed(() => {
+  const m = budgetSummary.value?.month || currentMonthStr;
+  return `${Number(m.slice(5, 7))}月`;
+});
+const budgetDaysRemaining = computed(() => budgetSummary.value?.days_remaining ?? 0);
+
+const canManageBudget = computed(() => {
+  const uid = authStore.user?.id;
+  if (!uid || !ledgerStore.currentLedgerId) return false;
+  if (ledgerStore.currentLedgerConfig?.owner_id === uid) return true;
+  const member = ledgerStore.currentMembers.find((m) => m.id === uid);
+  return member?.role === 'owner' || member?.role === 'admin';
+});
+
+function budgetStatusColor(status: string): string {
+  if (status === 'exceeded') return '#ba1a1a';
+  if (status === 'warning') return '#d97757';
+  return '#41674c';
+}
+
+const budgetCategoryItems = computed(() => {
+  const cats = budgetSummary.value?.categories ?? [];
+  return cats.slice(0, 6).map((c) => ({
+    ...c,
+    color: budgetStatusColor(c.status),
+  }));
+});
+
+const peaceScoreText = computed(() => {
+  const ps = budgetSummary.value?.peace_score;
+  if (!ps || ps.score === null) return '财务平和度：暂未配置预算';
+  return `财务平和度 ${ps.score}分 · ${ps.label}`;
+});
+
+// 真实 AI 财务诊断状态
+const aiInsights = ref<AiInsightsData | null>(null);
+const aiLoading = ref(false);
+const aiError = ref('');
+let aiRequestVersion = 0;
+
+const aiStatusBadge = computed(() => {
+  if (aiLoading.value) return '诊断中';
+  if (!aiInsights.value) return '待分析';
+  return aiInsights.value.health_level || '稳健';
+});
+
+const aiBadgeClass = computed(() => {
+  const lvl = aiInsights.value?.health_level;
+  if (lvl === '需节流') return 'bg-error-container text-on-error-container';
+  if (lvl === '警戒') return 'bg-tertiary-fixed text-on-tertiary-fixed';
+  if (lvl === '充裕') return 'bg-secondary-fixed text-on-secondary-fixed';
+  return 'bg-primary/10 text-primary';
+});
+
+const aiMetaLabel = computed(() => {
+  if (!aiInsights.value) return '点击右上角触发诊断';
+  if (aiInsights.value.source === 'llm') {
+    const modelShort = (aiInsights.value.model || 'LLM').split('/').pop();
+    return `${aiInsights.value.analyzed_month} · ${modelShort}`;
+  }
+  if (aiInsights.value.source === 'rule_empty') return `${aiInsights.value.analyzed_month} · 暂无流水`;
+  return `${aiInsights.value.analyzed_month} · 规则兜底`;
+});
+
+async function loadAiInsights(refresh = false) {
+  const version = ++aiRequestVersion;
+  const id = ledgerStore.currentLedgerId;
+  if (!id) {
+    aiInsights.value = null;
+    aiLoading.value = false;
+    return;
+  }
+  aiLoading.value = true;
+  aiError.value = '';
+  try {
+    const res = await aiApi.insights(id, refresh ? { refresh: true } : undefined);
+    if (version !== aiRequestVersion) return;
+    aiInsights.value = res;
+  } catch (e) {
+    if (version !== aiRequestVersion) return;
+    aiError.value = e instanceof Error ? e.message : 'AI 诊断加载失败';
+  } finally {
+    if (version === aiRequestVersion) aiLoading.value = false;
+  }
+}
+
+// 配置预算弹窗状态
+const budgetDialog = ref(false);
+const savingBudget = ref(false);
+const budgetFormError = ref('');
+const expenseTopCategories = ref<CategoryGroup[]>([]);
+const overallForm = reactive({ amount: '', alert_threshold: 80 });
+const catBudgetForm = reactive({ category_id: '', amount: '', alert_threshold: 80 });
+
+async function openBudgetModal() {
+  budgetFormError.value = '';
+  overallForm.amount = budgetSummary.value?.overall ? String(budgetSummary.value.overall.amount) : '';
+  overallForm.alert_threshold = budgetSummary.value?.overall?.alert_threshold ?? 80;
+  catBudgetForm.category_id = '';
+  catBudgetForm.amount = '';
+  budgetDialog.value = true;
+  if (expenseTopCategories.value.length === 0) {
+    try {
+      const tree = await categoryApi.tree();
+      expenseTopCategories.value = tree.filter((g) => g.type === 'expense');
+    } catch (e) {
+      budgetFormError.value = e instanceof Error ? e.message : '分类加载失败';
+    }
+  }
+}
+
+async function saveOverallBudget() {
+  const ledgerId = ledgerStore.currentLedgerId;
+  const amt = Number(overallForm.amount);
+  if (!ledgerId || !Number.isFinite(amt) || amt < 1) {
+    budgetFormError.value = '请输入至少 ¥1 的有效总预算金额';
+    return;
+  }
+  savingBudget.value = true;
+  budgetFormError.value = '';
+  try {
+    const summaryData = await budgetApi.upsert(ledgerId, {
+      month: budgetSummary.value?.month || currentMonthStr,
+      category_id: null,
+      amount: amt,
+      alert_threshold: overallForm.alert_threshold,
+    });
+    if (dashboard.value) dashboard.value.budget = summaryData;
+    window.dispatchEvent(new Event('budgets-updated'));
+    window.dispatchEvent(new Event('notifications-updated'));
+  } catch (e) {
+    budgetFormError.value = e instanceof Error ? e.message : '保存总预算失败';
+  } finally {
+    savingBudget.value = false;
+  }
+}
+
+async function saveCategoryBudget() {
+  const ledgerId = ledgerStore.currentLedgerId;
+  const amt = Number(catBudgetForm.amount);
+  if (!ledgerId || !catBudgetForm.category_id || !Number.isFinite(amt) || amt < 1) {
+    budgetFormError.value = '请选择支出大类并填写至少 ¥1 的预算额度';
+    return;
+  }
+  savingBudget.value = true;
+  budgetFormError.value = '';
+  try {
+    const summaryData = await budgetApi.upsert(ledgerId, {
+      month: budgetSummary.value?.month || currentMonthStr,
+      category_id: Number(catBudgetForm.category_id),
+      amount: amt,
+      alert_threshold: overallForm.alert_threshold || 80,
+    });
+    if (dashboard.value) dashboard.value.budget = summaryData;
+    catBudgetForm.category_id = '';
+    catBudgetForm.amount = '';
+    window.dispatchEvent(new Event('budgets-updated'));
+    window.dispatchEvent(new Event('notifications-updated'));
+  } catch (e) {
+    budgetFormError.value = e instanceof Error ? e.message : '保存分类预算失败';
+  } finally {
+    savingBudget.value = false;
+  }
+}
+
+async function deleteBudgetById(budgetId: number) {
+  const ledgerId = ledgerStore.currentLedgerId;
+  if (!ledgerId) return;
+  savingBudget.value = true;
+  budgetFormError.value = '';
+  try {
+    const summaryData = await budgetApi.remove(ledgerId, budgetId);
+    if (dashboard.value) dashboard.value.budget = summaryData;
+    if (summaryData.overall === null) overallForm.amount = '';
+    window.dispatchEvent(new Event('budgets-updated'));
+    window.dispatchEvent(new Event('notifications-updated'));
+  } catch (e) {
+    budgetFormError.value = e instanceof Error ? e.message : '删除预算失败';
+  } finally {
+    savingBudget.value = false;
+  }
+}
 
 const colors = ['#99462a', '#d97757', '#ffb59e', '#41674c', '#a7d1b0', '#88726c'];
 const categoryList = computed(() => (dashboard.value?.categories ?? []).map((c, i) => ({
@@ -442,6 +823,7 @@ async function loadDashboard() {
   }
 }
 watch([() => ledgerStore.currentLedgerId, activeRange], () => { void loadDashboard() });
+watch(() => ledgerStore.currentLedgerId, () => { aiInsights.value = null; void loadAiInsights() });
 
 const switchRange = (range: "30d" | "14d" | "7d") => {
   activeRange.value = range;
@@ -710,8 +1092,11 @@ const handleResize = () => {
   pieChart?.resize();
 };
 
+const refreshHomeOnEvent = () => { void loadDashboard(); void loadAiInsights(); }
+
 onMounted(() => {
   void loadDashboard();
+  void loadAiInsights();
   nextTick(() => {
     initCharts();
     setTimeout(() => {
@@ -729,13 +1114,16 @@ onMounted(() => {
   });
   window.addEventListener("resize", handleResize);
   window.addEventListener("focus", loadDashboard);
-  window.addEventListener("transactions-updated", loadDashboard);
+  window.addEventListener("transactions-updated", refreshHomeOnEvent);
+  window.addEventListener("budgets-updated", refreshHomeOnEvent);
 });
 
 onUnmounted(() => {
   window.removeEventListener("focus", loadDashboard);
-  window.removeEventListener("transactions-updated", loadDashboard);
+  window.removeEventListener("transactions-updated", refreshHomeOnEvent);
+  window.removeEventListener("budgets-updated", refreshHomeOnEvent);
   requestVersion++;
+  aiRequestVersion++;
   window.removeEventListener("resize", handleResize);
   if (resizeObserver) {
     resizeObserver.disconnect();

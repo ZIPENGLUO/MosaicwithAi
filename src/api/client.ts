@@ -145,8 +145,8 @@ http.interceptors.response.use(
 )
 
 export const api = {
-    get: <T = any>(url: string, params?: Record<string, any>, autoRedirect = true) =>
-        http.get(url, { params, autoRedirect } as RequestOptions) as unknown as Promise<T>,
+    get: <T = any>(url: string, params?: Record<string, any>, autoRedirect = true, timeout?: number) =>
+        http.get(url, { params, autoRedirect, ...(timeout ? { timeout } : {}) } as RequestOptions) as unknown as Promise<T>,
     post: <T = any>(url: string, body?: any, autoRedirect = true, timeout?: number) =>
         http.post(url, body, { autoRedirect, ...(timeout ? { timeout } : {}) } as RequestOptions) as unknown as Promise<T>,
     put: <T = any>(url: string, body?: any, autoRedirect = true) =>

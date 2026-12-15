@@ -458,7 +458,7 @@
       </div>
     </section>
 
-    <!-- 5. 知栖 AI 财务健康与节流规划（演示区域） -->
+    <!-- 5. 知栖 AI 财务健康与节流规划 -->
     <section class="bg-surface-container-lowest p-5 rounded-xl shadow-sm flex flex-col gap-4 relative overflow-hidden mb-4 border border-outline-variant/20">
       <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 relative z-10">
         <div class="flex items-center gap-3">
@@ -466,37 +466,71 @@
             <span class="material-symbols-outlined text-lg">psychology</span>
           </div>
           <div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <h3 class="font-headline-sm text-base text-on-surface font-bold">知栖 AI 财务健康与节流规划</h3>
-              <span class="px-2 py-0.5 rounded-full text-[11px] bg-primary-fixed text-on-primary-fixed-variant font-bold">演示内容 · AI 待接入</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] bg-primary-fixed text-on-primary-fixed-variant font-bold">
+                {{ aiInsights ? `健康度：${aiInsights.health_level}` : (aiLoading ? 'AI 诊断中…' : '待分析') }}
+              </span>
+              <span v-if="aiInsights" class="text-[11px] text-on-surface-variant font-mono">
+                分析月份 {{ aiInsights.analyzed_month }} · {{ aiInsights.source === 'llm' ? (aiInsights.model || 'LLM') : '规则兜底' }}
+              </span>
             </div>
-            <p class="text-xs text-on-surface-variant mt-0.5">以下为智能体接入后的分析展示样式预览（当前未连接大模型）</p>
+            <p class="text-xs text-on-surface-variant mt-0.5">
+              {{ aiInsights?.headline || aiError || '结合当前账本脱敏聚合流水、高频商户与预算配置生成诊断结论' }}
+            </p>
           </div>
         </div>
+
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-lg bg-surface-container-high hover:bg-surface-container text-xs font-semibold text-on-surface flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+          :disabled="aiLoading || !ledgerStore.currentLedgerId"
+          @click="loadAiInsights(true)"
+        >
+          <span class="material-symbols-outlined text-sm text-primary" :class="{ 'animate-spin': aiLoading }">refresh</span>
+          <span>{{ aiLoading ? '诊断生成中…' : '刷新 AI 诊断' }}</span>
+        </button>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 relative z-10">
         <div class="p-4 rounded-xl bg-surface-container-low flex flex-col justify-between gap-2 border border-outline-variant/20">
           <div class="flex items-center gap-1.5 text-primary">
             <span class="material-symbols-outlined text-base">sunny</span>
-            <span class="text-xs font-semibold">消费波动分析（演示）</span>
+            <span class="text-xs font-semibold">消费波动分析</span>
           </div>
-          <p class="text-xs text-on-surface-variant leading-relaxed">接入 LLM 后，将结合当前账本近 3 个月真实流水生成月度波动原因解读。</p>
+          <p class="text-xs text-on-surface leading-relaxed">
+            {{ aiInsights?.fluctuation_analysis || (aiLoading ? '正在分析近 3 个月收支环比波动…' : '暂无消费波动数据') }}
+          </p>
         </div>
         <div class="p-4 rounded-xl bg-surface-container-low flex flex-col justify-between gap-2 border border-outline-variant/20">
           <div class="flex items-center gap-1.5 text-tertiary">
             <span class="material-symbols-outlined text-base">subscriptions</span>
-            <span class="text-xs font-semibold">固定支出识别（演示）</span>
+            <span class="text-xs font-semibold">固定与高频支出识别</span>
           </div>
-          <p class="text-xs text-on-surface-variant leading-relaxed">接入 LLM 后，将自动识别周期性账单与高频订阅支出并给出优化建议。</p>
+          <p class="text-xs text-on-surface leading-relaxed">
+            {{ aiInsights?.fixed_expense_review || (aiLoading ? '正在排查周期性高频商户支出…' : '暂无固定支出分析') }}
+          </p>
         </div>
         <div class="p-4 rounded-xl bg-surface-container-low flex flex-col justify-between gap-2 border border-outline-variant/20">
           <div class="flex items-center gap-1.5 text-secondary">
             <span class="material-symbols-outlined text-base">flag_circle</span>
-            <span class="text-xs font-semibold">储蓄目标预测（演示）</span>
+            <span class="text-xs font-semibold">储蓄与预算目标预测</span>
           </div>
-          <p class="text-xs text-on-surface-variant leading-relaxed">接入预算表与 AI 服务后，将根据实际储蓄率自动推算目标达成进度。</p>
+          <p class="text-xs text-on-surface leading-relaxed">
+            {{ aiInsights?.savings_forecast || (aiLoading ? '正在结合预算与储蓄率测算结余趋势…' : '暂无储蓄趋势预测') }}
+          </p>
         </div>
+      </div>
+
+      <div v-if="aiInsights?.action_items?.length" class="flex flex-wrap items-center gap-2 pt-1 relative z-10">
+        <span class="text-[11px] text-on-surface-variant font-semibold">建议行动：</span>
+        <span
+          v-for="(act, idx) in aiInsights.action_items"
+          :key="idx"
+          class="px-2.5 py-1 rounded-full bg-surface-container-low border border-outline-variant/30 text-[11px] text-on-surface"
+        >
+          {{ idx + 1 }}. {{ act }}
+        </span>
       </div>
     </section>
 
@@ -514,6 +548,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { useLedgerStore } from '../stores/ledger'
 import { analyticsApi, type AnalyticsDimension, type AnalyticsResponse } from '../api/analytics'
+import { aiApi, type AiInsightsData } from '../api/ai'
 
 const ledgerStore = useLedgerStore()
 
@@ -533,6 +568,29 @@ const analytics = ref<AnalyticsResponse | null>(null)
 const loading = ref(false)
 const loadError = ref('')
 let requestVersion = 0
+
+const aiInsights = ref<AiInsightsData | null>(null)
+const aiLoading = ref(false)
+const aiError = ref('')
+let aiVersion = 0
+
+async function loadAiInsights(refresh = false) {
+  const version = ++aiVersion
+  const ledgerId = ledgerStore.currentLedgerId
+  if (!ledgerId) { aiInsights.value = null; aiLoading.value = false; return }
+  aiLoading.value = true
+  aiError.value = ''
+  try {
+    const res = await aiApi.insights(ledgerId, refresh ? { refresh: true } : undefined)
+    if (version !== aiVersion) return
+    aiInsights.value = res
+  } catch (e) {
+    if (version !== aiVersion) return
+    aiError.value = e instanceof Error ? e.message : 'AI 诊断加载失败'
+  } finally {
+    if (version === aiVersion) aiLoading.value = false
+  }
+}
 
 const availableYears = computed(() => analytics.value?.available_years ?? [])
 
@@ -938,6 +996,14 @@ const handleResize = () => {
   pieChart?.resize()
 }
 
+const refreshAll = () => { void loadAnalytics(); void loadAiInsights() }
+const onBudgetsUpdated = () => { void loadAiInsights() }
+
+watch(() => ledgerStore.currentLedgerId, () => {
+  aiInsights.value = null
+  void loadAiInsights()
+})
+
 onMounted(() => {
   nextTick(() => {
     if (trendChartRef.value) {
@@ -947,6 +1013,7 @@ onMounted(() => {
       pieChart = echarts.init(pieChartRef.value)
     }
     void loadAnalytics()
+    void loadAiInsights()
 
     if (window.ResizeObserver && trendChartRef.value) {
       resizeObserver = new ResizeObserver(() => {
@@ -958,13 +1025,16 @@ onMounted(() => {
   })
 
   window.addEventListener('resize', handleResize)
-  window.addEventListener('transactions-updated', loadAnalytics)
+  window.addEventListener('transactions-updated', refreshAll)
+  window.addEventListener('budgets-updated', onBudgetsUpdated)
 })
 
 onUnmounted(() => {
   requestVersion++
+  aiVersion++
   window.removeEventListener('resize', handleResize)
-  window.removeEventListener('transactions-updated', loadAnalytics)
+  window.removeEventListener('transactions-updated', refreshAll)
+  window.removeEventListener('budgets-updated', onBudgetsUpdated)
   if (resizeObserver) {
     resizeObserver.disconnect()
     resizeObserver = null
