@@ -471,8 +471,7 @@
         </div>
       </div>
 
-      <p class="text-xs text-on-surface-variant">以下智能洞察卡片为演示内容。</p>
-      <!-- 5. Smart Insight 3-Card Deck -->
+      <!-- 5. Real Insight 3-Card Deck -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
         <!-- Card 1: 类目支出比重 -->
         <div class="bg-surface-container-lowest rounded-xl p-3 shadow-sm flex flex-col justify-between border border-surface-container">
@@ -482,41 +481,35 @@
                 <span class="material-symbols-outlined text-base text-primary">donut_small</span>
                 <span>类目支出比重</span>
               </h3>
-              <span class="font-label-sm text-label-sm text-primary font-semibold bg-primary-fixed px-2 py-0.5 rounded-full">合理预算内</span>
+              <span class="font-label-sm text-label-sm text-primary font-semibold bg-primary-fixed px-2 py-0.5 rounded-full">实时汇总</span>
             </div>
-            <p class="font-label-sm text-label-sm text-on-surface-variant mb-2">居家与餐饮占总体开支约 64%，处于理想生活健康区间。</p>
-            <div class="flex flex-col gap-1.5">
-              <div>
+            <p class="font-label-sm text-label-sm text-on-surface-variant mb-2">{{ categoryExpenseInsights.headline }}</p>
+            <div v-if="categoryExpenseInsights.items.length > 0" class="flex flex-col gap-1.5">
+              <div v-for="(item, idx) in categoryExpenseInsights.items" :key="item.name">
                 <div class="flex justify-between font-label-sm text-label-sm mb-0.5">
-                  <span>居家日用 & 生鲜</span>
-                  <span class="font-amount-table font-semibold">42% (¥5,241.80)</span>
+                  <span class="truncate mr-2">{{ item.name }}</span>
+                  <span class="font-amount-table font-semibold shrink-0">{{ item.percent }}% (¥{{ item.amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }})</span>
                 </div>
                 <div class="w-full h-1.5 rounded-full bg-surface-container overflow-hidden">
-                  <div class="h-full rounded-full bg-primary" style="width: 42%;"></div>
+                  <div
+                    class="h-full rounded-full transition-all duration-300"
+                    :class="idx === 0 ? 'bg-primary' : idx === 1 ? 'bg-primary-container' : 'bg-primary-fixed-dim'"
+                    :style="{ width: `${Math.min(100, item.percent)}%` }"
+                  ></div>
                 </div>
               </div>
-              <div>
-                <div class="flex justify-between font-label-sm text-label-sm mb-0.5">
-                  <span>交通出行 & 油费</span>
-                  <span class="font-amount-table font-semibold">22% (¥2,745.00)</span>
-                </div>
-                <div class="w-full h-1.5 rounded-full bg-surface-container overflow-hidden">
-                  <div class="h-full rounded-full bg-primary-container" style="width: 22%;"></div>
-                </div>
-              </div>
-              <div>
-                <div class="flex justify-between font-label-sm text-label-sm mb-0.5">
-                  <span>亲子娱乐 & 文教</span>
-                  <span class="font-amount-table font-semibold">18% (¥2,246.00)</span>
-                </div>
-                <div class="w-full h-1.5 rounded-full bg-surface-container overflow-hidden">
-                  <div class="h-full rounded-full bg-primary-fixed-dim" style="width: 18%;"></div>
-                </div>
-              </div>
+            </div>
+            <div v-else class="py-5 text-center text-xs text-on-surface-variant">
+              当前筛选范围暂无支出数据
             </div>
           </div>
           <div class="pt-2 mt-1 border-t border-surface-container flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
-            <span>距离月度限额尚存: <strong class="text-primary font-bold">¥ 4,519.50</strong></span>
+            <span>
+              当前筛选净结余:
+              <strong class="font-bold font-amount-table" :class="currentFilterIncome - currentFilterExpense >= 0 ? 'text-secondary' : 'text-primary'">
+                {{ currentFilterIncome - currentFilterExpense >= 0 ? '+' : '-' }}¥ {{ Math.abs(currentFilterIncome - currentFilterExpense).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+              </strong>
+            </span>
             <span class="material-symbols-outlined text-sm text-primary">trending_flat</span>
           </div>
         </div>
@@ -530,33 +523,33 @@
                   <span class="material-symbols-outlined text-base text-primary">diversity_3</span>
                   <span>家庭出资协同</span>
                 </h3>
-                <span class="font-label-sm text-label-sm text-on-surface-variant">本月对账</span>
+                <span class="font-label-sm text-label-sm text-on-surface-variant">当前筛选支出</span>
               </div>
-              <div class="grid grid-cols-2 gap-2 mt-2">
-                <div class="flex flex-col p-2 bg-surface-container-low rounded-lg">
-                  <div class="flex items-center gap-1.5">
-                    <img class="w-5 h-5 rounded-full object-cover" src="/avatars/user-lin.png" alt="林知栖" />
-                    <span class="font-label-sm font-semibold text-on-surface">林知栖</span>
+              <div v-if="memberExpenseInsights.items.length > 0" class="grid grid-cols-2 gap-2 mt-2">
+                <div
+                  v-for="m in memberExpenseInsights.items.slice(0, 2)"
+                  :key="m.name"
+                  class="flex flex-col p-2 bg-surface-container-low rounded-lg min-w-0"
+                >
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <img v-if="m.avatar" class="w-5 h-5 rounded-full object-cover shrink-0" :src="m.avatar" :alt="m.name" />
+                    <span v-else class="w-5 h-5 rounded-full bg-primary/15 text-primary flex items-center justify-center text-[10px] font-bold shrink-0">{{ m.name.slice(0, 1) }}</span>
+                    <span class="font-label-sm font-semibold text-on-surface truncate">{{ m.name }}</span>
                   </div>
-                  <span class="font-amount-table text-on-surface font-bold text-base mt-1">¥ 6,890</span>
-                  <span class="font-label-sm text-on-surface-variant text-xs mt-0.5">生鲜/宝宝日常</span>
+                  <span class="font-amount-table text-on-surface font-bold text-base mt-1">¥ {{ m.amount.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) }}</span>
+                  <span class="font-label-sm text-on-surface-variant text-xs mt-0.5 truncate">{{ m.topCategory || '暂无分类' }} ({{ m.percent }}%)</span>
                 </div>
-                <div class="flex flex-col p-2 bg-surface-container-low rounded-lg">
-                  <div class="flex items-center gap-1.5">
-                    <img class="w-5 h-5 rounded-full object-cover" src="/avatars/member-chen.png" alt="陈先生" />
-                    <span class="font-label-sm font-semibold text-on-surface">陈先生</span>
-                  </div>
-                  <span class="font-amount-table text-on-surface font-bold text-base mt-1">¥ 5,590</span>
-                  <span class="font-label-sm text-on-surface-variant text-xs mt-0.5">车辆/物业/宽带</span>
-                </div>
+              </div>
+              <div v-else class="py-5 text-center text-xs text-on-surface-variant">
+                当前筛选范围暂无成员支出记录
               </div>
             </div>
             <div class="pt-2 mt-1 border-t border-surface-container flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
               <div class="flex items-center gap-1">
                 <span class="material-symbols-outlined text-sm text-primary">balance</span>
-                <span>出资比例 5.5 : 4.5</span>
+                <span>{{ memberExpenseInsights.ratioText }}</span>
               </div>
-              <span class="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-xs border border-surface-container">协同健康</span>
+              <router-link to="/family" class="px-1.5 py-0.5 rounded bg-surface-container-high text-primary text-xs border border-surface-container no-underline hover:bg-primary/10">协同对账</router-link>
             </div>
           </template>
 
@@ -567,33 +560,34 @@
                   <span class="material-symbols-outlined text-base text-primary">account_balance_wallet</span>
                   <span>支付渠道分布</span>
                 </h3>
-                <span class="font-label-sm text-label-sm text-on-surface-variant">个人账户流向</span>
+                <span class="font-label-sm text-label-sm text-on-surface-variant">当前筛选账户</span>
               </div>
-              <div class="grid grid-cols-2 gap-2 mt-2">
-                <div class="flex flex-col p-2 bg-surface-container-low rounded-lg">
-                  <div class="flex items-center gap-1.5">
-                    <span class="material-symbols-outlined text-sm text-primary">credit_card</span>
-                    <span class="font-label-sm font-semibold text-on-surface">招商一卡通</span>
+              <div v-if="accountExpenseInsights.items.length > 0" class="grid grid-cols-2 gap-2 mt-2">
+                <div
+                  v-for="(acc, idx) in accountExpenseInsights.items.slice(0, 2)"
+                  :key="acc.name"
+                  class="flex flex-col p-2 bg-surface-container-low rounded-lg min-w-0"
+                >
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="material-symbols-outlined text-sm shrink-0" :class="idx === 0 ? 'text-primary' : 'text-secondary'">
+                      {{ idx === 0 ? 'credit_card' : 'payments' }}
+                    </span>
+                    <span class="font-label-sm font-semibold text-on-surface truncate">{{ acc.name }}</span>
                   </div>
-                  <span class="font-amount-table text-on-surface font-bold text-base mt-1">¥ 7,420</span>
-                  <span class="font-label-sm text-on-surface-variant text-xs mt-0.5">主支付账户 (58%)</span>
+                  <span class="font-amount-table text-on-surface font-bold text-base mt-1">¥ {{ acc.amount.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) }}</span>
+                  <span class="font-label-sm text-on-surface-variant text-xs mt-0.5 truncate">共 {{ acc.count }} 笔 ({{ acc.percent }}%)</span>
                 </div>
-                <div class="flex flex-col p-2 bg-surface-container-low rounded-lg">
-                  <div class="flex items-center gap-1.5">
-                    <span class="material-symbols-outlined text-sm text-secondary">payments</span>
-                    <span class="font-label-sm font-semibold text-on-surface">微信与支付宝</span>
-                  </div>
-                  <span class="font-amount-table text-on-surface font-bold text-base mt-1">¥ 5,060</span>
-                  <span class="font-label-sm text-on-surface-variant text-xs mt-0.5">扫码日常零开 (42%)</span>
-                </div>
+              </div>
+              <div v-else class="py-5 text-center text-xs text-on-surface-variant">
+                当前筛选范围暂无账户支出记录
               </div>
             </div>
             <div class="pt-2 mt-1 border-t border-surface-container flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
               <div class="flex items-center gap-1">
                 <span class="material-symbols-outlined text-sm text-primary">check_circle</span>
-                <span>资金渠道比例均衡</span>
+                <span>共使用 {{ accountExpenseInsights.totalChannels }} 个支付账户</span>
               </div>
-              <span class="px-1.5 py-0.5 rounded bg-surface-container-high text-primary text-xs border border-surface-container font-medium">无逾期风险</span>
+              <span class="px-1.5 py-0.5 rounded bg-surface-container-high text-primary text-xs border border-surface-container font-medium">实时统计</span>
             </div>
           </template>
         </div>
@@ -936,7 +930,10 @@
       </div>
     </div>
 
-    <!-- 8. 全局操作轻量 Toast -->
+    <!-- 8. 周期性收支管理弹窗 -->
+    <RecurringRulesDialog v-model="recurringDialog" />
+
+    <!-- 9. 全局操作轻量 Toast -->
     <div
       v-if="toastVisible"
       class="fixed bottom-6 right-6 z-50 px-4 py-3 bg-inverse-surface text-inverse-on-surface rounded-xl shadow-lg flex items-center gap-2.5 text-xs animate-fadeIn"
@@ -949,8 +946,9 @@
 
 <script setup lang="ts">
 import { ref, computed, reactive, watch, onMounted, onUnmounted } from 'vue'
-import { transactionApi, localDateTime, type TransactionPayload, type TransactionRecord } from '../api/transaction'
+import { transactionApi, localDateTime, triggerBlobDownload, type TransactionPayload, type TransactionRecord, type TransactionExportFilters } from '../api/transaction'
 import { ocrApi } from '../api/ocr'
+import RecurringRulesDialog from '../components/RecurringRulesDialog.vue'
 import { categoryApi, flattenLeaves } from '../api/category'
 import { accountApi } from '../api/account'
 import { useAuthStore } from '../stores/auth'
@@ -1172,6 +1170,88 @@ const currentFilterIncome = computed(() => {
   return filteredBills.value.filter(b => b.type === '收入').reduce((sum, b) => sum + b.amount, 0)
 })
 
+// 底部洞察卡片真实聚合统计（随当前筛选条件动态变化）
+const categoryExpenseInsights = computed(() => {
+  const expenses = filteredBills.value.filter(b => b.type === '支出')
+  const total = expenses.reduce((sum, b) => sum + b.amount, 0)
+  if (!expenses.length || total <= 0) {
+    return { headline: '当前筛选条件下暂无支出记录。', items: [] as Array<{ name: string; amount: number; percent: number }> }
+  }
+  const map = new Map<string, number>()
+  for (const b of expenses) {
+    map.set(b.category, (map.get(b.category) || 0) + b.amount)
+  }
+  const items = Array.from(map.entries())
+    .map(([name, amount]) => ({
+      name,
+      amount: Math.round(amount * 100) / 100,
+      percent: Math.round((amount / total) * 1000) / 10
+    }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 3)
+  const topPct = Math.round(items.reduce((s, i) => s + i.percent, 0))
+  return {
+    headline: `当前筛选共 ${expenses.length} 笔支出，Top ${items.length} 类目占比 ${topPct}%。`,
+    items
+  }
+})
+
+const memberExpenseInsights = computed(() => {
+  const expenses = filteredBills.value.filter(b => b.type === '支出')
+  const total = expenses.reduce((sum, b) => sum + b.amount, 0)
+  if (!expenses.length || total <= 0) {
+    return { items: [] as Array<{ name: string; avatar?: string; amount: number; percent: number; topCategory: string }>, ratioText: '暂无多人支出' }
+  }
+  const map = new Map<string, { name: string; avatar?: string; amount: number; cats: Map<string, number> }>()
+  for (const b of expenses) {
+    const entry = map.get(b.member) || { name: b.member, avatar: b.avatar, amount: 0, cats: new Map<string, number>() }
+    entry.amount += b.amount
+    if (!entry.avatar && b.avatar) entry.avatar = b.avatar
+    entry.cats.set(b.category, (entry.cats.get(b.category) || 0) + b.amount)
+    map.set(b.member, entry)
+  }
+  const items = Array.from(map.values())
+    .map(entry => {
+      const topCat = Array.from(entry.cats.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || ''
+      return {
+        name: entry.name,
+        avatar: entry.avatar,
+        amount: Math.round(entry.amount * 100) / 100,
+        percent: Math.round((entry.amount / total) * 100),
+        topCategory: topCat
+      }
+    })
+    .sort((a, b) => b.amount - a.amount)
+  const ratioText = items.length >= 2
+    ? `出资比 ${items[0]!.percent}% : ${items[1]!.percent}%`
+    : `${items[0]!.name} 占 ${items[0]!.percent}%`
+  return { items, ratioText }
+})
+
+const accountExpenseInsights = computed(() => {
+  const expenses = filteredBills.value.filter(b => b.type === '支出')
+  const total = expenses.reduce((sum, b) => sum + b.amount, 0)
+  if (!expenses.length || total <= 0) {
+    return { items: [] as Array<{ name: string; amount: number; percent: number; count: number }>, totalChannels: 0 }
+  }
+  const map = new Map<string, { amount: number; count: number }>()
+  for (const b of expenses) {
+    const entry = map.get(b.account) || { amount: 0, count: 0 }
+    entry.amount += b.amount
+    entry.count += 1
+    map.set(b.account, entry)
+  }
+  const items = Array.from(map.entries())
+    .map(([name, entry]) => ({
+      name,
+      amount: Math.round(entry.amount * 100) / 100,
+      count: entry.count,
+      percent: Math.round((entry.amount / total) * 100)
+    }))
+    .sort((a, b) => b.amount - a.amount)
+  return { items, totalChannels: map.size }
+})
+
 // 勾选批量操作
 const isAllSelected = computed(() => {
   return paginatedBills.value.length > 0 && paginatedBills.value.every(b => selectedRowIds.value.includes(b.id))
@@ -1231,12 +1311,51 @@ const saveView = () => {
   showToast('当前筛选视图已保存至常用收藏')
 }
 
-const exportExcel = () => {
-  showToast(`已成功导出 ${filteredBills.value.length} 笔对账流水 (Excel格式)`)
+const exportingBills = ref(false)
+const exportExcel = async () => {
+  const ledgerId = ledgerStore.currentLedgerId
+  if (!ledgerId || exportingBills.value) return
+  exportingBills.value = true
+  try {
+    const filters: TransactionExportFilters = {
+      from: dateRange.value[0],
+      to: dateRange.value[1]
+    }
+    if (filterType.value === '收入') filters.type = 'income'
+    else if (filterType.value === '支出') filters.type = 'expense'
+
+    if (selectedCategory.value !== '全部分类') {
+      const cat = selectedCategory.value
+      const topHit = groups.value.find((g) => g.name.includes(cat))
+      if (topHit) filters.category_id = topHit.id
+      else {
+        const leafHit = groups.value.flatMap((g) => g.children).find((c) => c.name.includes(cat))
+        if (leafHit) filters.category_id = leafHit.id
+      }
+    }
+
+    if (selectedMember.value !== '全部') {
+      const memberHit = ledgerStore.currentMembers.find((m) => m.name === selectedMember.value)
+      if (memberHit) filters.created_by = memberHit.id
+    }
+
+    if (searchQuery.value.trim()) {
+      filters.keyword = searchQuery.value.trim()
+    }
+
+    const blob = await transactionApi.exportCsv(ledgerId, filters)
+    triggerBlobDownload(blob, `账目明细_${ledgerStore.currentLedger}_${dateRange.value[0]}_${dateRange.value[1]}.csv`)
+    showToast(`已成功导出当前筛选条件账目明细 (CSV/Excel 可打开)`)
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '导出失败，请重试')
+  } finally {
+    exportingBills.value = false
+  }
 }
 
+const recurringDialog = ref(false)
 const openRecurringModal = () => {
-  showToast('周期性收支已开启：房贷与水电费次月自动执行')
+  recurringDialog.value = true
 }
 
 const toggleDateFilter = () => {

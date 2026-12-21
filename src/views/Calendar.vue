@@ -122,6 +122,10 @@
                 <span class="w-2 h-2 rounded-full bg-tertiary"></span>
                 <span class="text-[11px]">大额支出 (≥¥500)</span>
               </div>
+              <div class="flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-amber-600"></span>
+                <span class="text-[11px]">日程提醒</span>
+              </div>
             </div>
           </div>
 
@@ -143,8 +147,8 @@
                   :class="getDayTileClass(item)"
                   @click="onDayClick(props, item)"
                 >
-                  <!-- 顶部：阳历日期 + 节日/今天 -->
-                  <div class="flex items-baseline justify-between w-full pointer-events-none">
+                  <!-- 顶部：阳历日期 + 节日/今天/日程数 -->
+                  <div class="flex items-baseline justify-between w-full gap-1 pointer-events-none">
                     <span
                       class="font-amount-table text-xs font-bold leading-none"
                       :class="!item.isAdjacent
@@ -153,13 +157,23 @@
                     >
                       {{ item.localized }}
                     </span>
-                    <span
-                      v-if="getDayTag(item.isoDate, item.isToday)"
-                      class="font-label-sm text-[10px] leading-none"
-                      :class="getDayTagClass(item.isoDate, item.isToday)"
-                    >
-                      {{ getDayTag(item.isoDate, item.isToday) }}
-                    </span>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <span
+                        v-if="getDayEventCount(item.isoDate) > 0"
+                        class="inline-flex items-center gap-0.5 px-1 rounded bg-amber-100 text-amber-800 text-[9px] font-bold leading-tight"
+                        :title="`${getDayEventCount(item.isoDate)} 项日程提醒`"
+                      >
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
+                        {{ getDayEventCount(item.isoDate) }}
+                      </span>
+                      <span
+                        v-if="getDayTag(item.isoDate, item.isToday)"
+                        class="font-label-sm text-[10px] leading-none"
+                        :class="getDayTagClass(item.isoDate, item.isToday)"
+                      >
+                        {{ getDayTag(item.isoDate, item.isToday) }}
+                      </span>
+                    </div>
                   </div>
 
                   <!-- 底部：收支金额 + 状态指示点 -->
@@ -209,7 +223,7 @@
               class="bg-surface-container-high rounded-full overflow-hidden"
             />
             <div class="flex items-center justify-between text-[11px] text-on-surface-variant">
-              <span>本月共记录 {{ monthSummary.count }} 笔流水</span>
+              <span>本月共记录 {{ monthSummary.count }} 笔流水 · {{ monthSummary.event_count || 0 }} 项日程</span>
               <span>收入 ¥{{ money(monthSummary.income) }} · 支出 ¥{{ money(monthSummary.expense) }}</span>
             </div>
           </div>
@@ -226,7 +240,7 @@
                 <span class="w-2 h-2 rounded-full bg-primary"></span>
                 <h3 class="text-sm font-bold text-on-surface font-headline-sm">{{ formattedSelectedDate }}</h3>
               </div>
-              <span class="text-[11px] text-on-surface-variant mt-0.5">账目明细 ({{ activeDayTransactions.length }} 笔流水)</span>
+              <span class="text-[11px] text-on-surface-variant mt-0.5">账目明细 ({{ activeDayTransactions.length }} 笔流水 · {{ activeDayEvents.length }} 项日程)</span>
             </div>
             <v-chip color="primary" variant="tonal" size="x-small" class="font-bold">真实数据</v-chip>
           </div>
@@ -240,6 +254,128 @@
             <div class="flex flex-col border-l border-surface-container-high pl-2">
               <span class="text-[10px] text-on-surface-variant">当日收入</span>
               <span class="font-amount-table text-sm text-secondary font-bold mt-0.5">¥ {{ money(activeDayIncome) }}</span>
+            </div>
+          </div>
+
+          <!-- 当日日程提醒板块 -->
+          <div class="mb-2.5 p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/70 flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                <span class="material-symbols-outlined text-sm text-amber-700">event_available</span>
+                <span>当日日程提醒 ({{ activeDayEvents.length }})</span>
+              </div>
+              <button
+                type="button"
+                class="text-[11px] font-semibold text-amber-800 hover:text-amber-950 flex items-center gap-0.5 cursor-pointer"
+                @click="toggleEventForm"
+              >
+                <span class="material-symbols-outlined text-xs">{{ showEventForm ? 'close' : 'add' }}</span>
+                <span>{{ showEventForm ? '收起' : '新增日程' }}</span>
+              </button>
+            </div>
+
+            <!-- 内联新增日程表单 -->
+            <form v-if="showEventForm" class="flex flex-col gap-1.5 p-2 rounded-lg bg-white border border-amber-200" @submit.prevent="submitEvent">
+              <input
+                v-model.trim="eventForm.title"
+                type="text"
+                maxlength="120"
+                required
+                placeholder="日程标题，如：缴纳本月房贷 / 水电抄表"
+                class="w-full px-2.5 py-1.5 rounded-md border border-outline-variant/40 text-xs focus:outline-none focus:border-primary"
+              />
+              <div class="grid grid-cols-2 gap-1.5">
+                <input
+                  v-model="eventForm.event_time"
+                  type="time"
+                  class="w-full px-2 py-1 rounded-md border border-outline-variant/40 text-[11px] font-mono focus:outline-none focus:border-primary"
+                  title="提醒时间（可选）"
+                />
+                <input
+                  v-model="eventForm.amount_hint"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="预计金额 ¥ (可选)"
+                  class="w-full px-2 py-1 rounded-md border border-outline-variant/40 text-[11px] font-amount-table focus:outline-none focus:border-primary"
+                />
+              </div>
+              <input
+                v-model.trim="eventForm.note"
+                type="text"
+                maxlength="500"
+                placeholder="备注说明（可选）"
+                class="w-full px-2.5 py-1 rounded-md border border-outline-variant/40 text-[11px] focus:outline-none focus:border-primary"
+              />
+              <div class="flex items-center justify-between gap-2 pt-0.5">
+                <span v-if="eventError" class="text-[10px] text-red-600 truncate">{{ eventError }}</span>
+                <span v-else class="text-[10px] text-on-surface-variant">日期：{{ selectedDateStr }}</span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    class="px-2 py-1 rounded text-[11px] text-on-surface-variant hover:bg-surface-container cursor-pointer"
+                    @click="showEventForm = false"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    :disabled="eventSubmitting"
+                    class="px-2.5 py-1 rounded bg-primary text-on-primary text-[11px] font-semibold hover:bg-primary/90 cursor-pointer disabled:opacity-60"
+                  >
+                    {{ eventSubmitting ? '保存中…' : '保存日程' }}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <!-- 当日日程列表 -->
+            <div v-if="activeDayEvents.length > 0" class="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-0.5">
+              <div
+                v-for="ev in activeDayEvents"
+                :key="ev.id"
+                class="flex items-start justify-between gap-2 p-2 rounded-lg bg-white/90 border border-amber-200/70"
+              >
+                <button
+                  type="button"
+                  class="flex items-start gap-2 min-w-0 text-left flex-1 cursor-pointer"
+                  :disabled="busyEventId === ev.id"
+                  @click="toggleEventStatus(ev)"
+                >
+                  <span
+                    class="material-symbols-outlined text-base shrink-0 mt-0.5"
+                    :class="ev.status === 'done' ? 'text-secondary' : 'text-amber-700'"
+                  >
+                    {{ ev.status === 'done' ? 'check_circle' : 'radio_button_unchecked' }}
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div
+                      class="text-xs font-semibold truncate"
+                      :class="ev.status === 'done' ? 'line-through text-on-surface-variant' : 'text-on-surface'"
+                    >
+                      {{ ev.title }}
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap text-[10px] text-on-surface-variant mt-0.5">
+                      <span v-if="ev.event_time" class="font-mono">{{ ev.event_time }}</span>
+                      <span v-if="ev.amount_hint != null" class="font-amount-table font-semibold text-amber-800">预计 ¥{{ money(ev.amount_hint) }}</span>
+                      <span v-if="ev.creator?.name">{{ ev.creator.name }}</span>
+                      <span v-if="ev.note" class="truncate max-w-[140px]">· {{ ev.note }}</span>
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  class="p-0.5 rounded text-on-surface-variant/70 hover:text-error hover:bg-error-container/40 shrink-0 cursor-pointer"
+                  title="删除日程"
+                  :disabled="busyEventId === ev.id"
+                  @click="removeEvent(ev)"
+                >
+                  <span class="material-symbols-outlined text-sm">delete</span>
+                </button>
+              </div>
+            </div>
+            <div v-else-if="!showEventForm" class="text-[11px] text-amber-900/65 text-center py-1">
+              当日暂无日程，点击右上角「新增日程」添加缴费或记账提醒
             </div>
           </div>
 
@@ -454,7 +590,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useLedgerStore } from '../stores/ledger'
-import { calendarApi, type CalendarResponse, type CalendarTransaction } from '../api/calendar'
+import { calendarApi, type CalendarResponse, type CalendarTransaction, type CalendarEventRecord } from '../api/calendar'
 import { categoryApi, flattenLeaves } from '../api/category'
 import { accountApi } from '../api/account'
 import { transactionApi } from '../api/transaction'
@@ -493,7 +629,7 @@ const loading = ref(false)
 const loadError = ref('')
 let requestVersion = 0
 
-const monthSummary = computed(() => calendarData.value?.summary ?? { income: 0, expense: 0, net: 0, count: 0 })
+const monthSummary = computed(() => calendarData.value?.summary ?? { income: 0, expense: 0, net: 0, count: 0, event_count: 0 })
 const availableMonths = computed(() => calendarData.value?.available_months ?? [])
 
 const monthExpenseRatio = computed(() => {
@@ -629,10 +765,100 @@ const onDayClick = (props: any, item: any) => {
   }
 }
 
+const getDayEventCount = (isoDate: string) =>
+  calendarData.value?.days?.[isoDate]?.event_count ?? 0
+
 const activeDayTransactions = computed<CalendarTransaction[]>(() => {
   const list = calendarData.value?.transactions ?? []
   return list.filter(tx => tx.date === selectedDateStr.value)
 })
+
+const activeDayEvents = computed<CalendarEventRecord[]>(() => {
+  const list = calendarData.value?.events ?? []
+  return list.filter(ev => ev.event_date === selectedDateStr.value)
+})
+
+// 当日日程增删改
+const showEventForm = ref(false)
+const eventSubmitting = ref(false)
+const eventError = ref('')
+const busyEventId = ref<number | null>(null)
+const eventForm = ref({
+  title: '',
+  event_time: '',
+  amount_hint: '',
+  note: '',
+})
+
+const toggleEventForm = () => {
+  eventError.value = ''
+  showEventForm.value = !showEventForm.value
+}
+
+const submitEvent = async () => {
+  const ledgerId = ledgerStore.currentLedgerId
+  if (!ledgerId || eventSubmitting.value) return
+  eventError.value = ''
+  const title = eventForm.value.title.trim()
+  if (!title) { eventError.value = '请输入日程标题'; return }
+
+  const rawHint = eventForm.value.amount_hint.trim()
+  const amountHint = rawHint === '' ? null : Number(rawHint)
+  if (amountHint !== null && (!Number.isFinite(amountHint) || amountHint < 0)) {
+    eventError.value = '预计金额不能为负数'
+    return
+  }
+
+  eventSubmitting.value = true
+  try {
+    await calendarApi.createEvent(ledgerId, {
+      title,
+      event_date: selectedDateStr.value,
+      event_time: eventForm.value.event_time || null,
+      amount_hint: amountHint,
+      note: eventForm.value.note.trim() || null,
+    })
+    eventForm.value = { title: '', event_time: '', amount_hint: '', note: '' }
+    showEventForm.value = false
+    await loadCalendar()
+    showToast(`已添加日程「${title}」`)
+  } catch (e) {
+    eventError.value = e instanceof Error ? e.message : '添加日程失败'
+  } finally {
+    eventSubmitting.value = false
+  }
+}
+
+const toggleEventStatus = async (ev: CalendarEventRecord) => {
+  const ledgerId = ledgerStore.currentLedgerId
+  if (!ledgerId || busyEventId.value !== null) return
+  busyEventId.value = ev.id
+  const nextStatus = ev.status === 'done' ? 'pending' : 'done'
+  try {
+    await calendarApi.updateEvent(ledgerId, ev.id, { status: nextStatus })
+    await loadCalendar()
+    showToast(nextStatus === 'done' ? `已完成「${ev.title}」` : `已恢复待办「${ev.title}」`)
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '更新日程状态失败')
+  } finally {
+    busyEventId.value = null
+  }
+}
+
+const removeEvent = async (ev: CalendarEventRecord) => {
+  const ledgerId = ledgerStore.currentLedgerId
+  if (!ledgerId || busyEventId.value !== null) return
+  busyEventId.value = ev.id
+  try {
+    await calendarApi.deleteEvent(ledgerId, ev.id)
+    await loadCalendar()
+    showToast(`已删除日程「${ev.title}」`)
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '删除日程失败')
+  } finally {
+    busyEventId.value = null
+  }
+}
 
 const activeDayExpense = computed(() =>
   activeDayTransactions.value.filter(b => b.type === 'expense').reduce((acc, b) => acc + b.amount, 0)

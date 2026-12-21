@@ -48,7 +48,7 @@
             </div>
 
             <!-- 两个 tab -->
-            <div class="tabs">
+            <div v-if="tab !== 'reset'" class="tabs">
               <button
                 type="button"
                 class="tab"
@@ -87,7 +87,14 @@
               <div>
                 <div class="flex items-center justify-between" style="margin-bottom: 6px">
                   <label class="field-label" for="pwd-pass" style="margin: 0">登录密码</label>
-                  <span class="link-subtle">忘记密码？</span>
+                  <button
+                    type="button"
+                    class="link-subtle"
+                    style="background: transparent; border: 0; padding: 0; font-family: inherit"
+                    @click="openResetPassword"
+                  >
+                    忘记密码？
+                  </button>
                 </div>
                 <div class="field-wrap">
                   <span class="material-symbols-outlined field-icon">lock</span>
@@ -112,6 +119,7 @@
                 <span class="text-xs text-on-surface-variant">30 天内保持免登录</span>
               </label>
 
+              <p v-if="infoMessage" class="info-text">{{ infoMessage }}</p>
               <p v-if="errorMessage" class="error-text">{{ errorMessage }}</p>
 
               <button type="submit" class="btn-primary" :disabled="loading">
@@ -121,7 +129,7 @@
             </form>
 
             <!-- 邮箱验证码登录 -->
-            <form v-else class="form-stack" @submit.prevent="handleCodeLogin">
+            <form v-else-if="tab === 'sms'" class="form-stack" @submit.prevent="handleCodeLogin">
               <div>
                 <label class="field-label" for="code-email">电子邮箱</label>
                 <div class="field-wrap">
@@ -178,6 +186,103 @@
               </button>
             </form>
 
+            <!-- 忘记密码：邮箱验证码重置 -->
+            <form v-else class="form-stack" @submit.prevent="handleResetPassword">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-on-surface">重置登录密码</span>
+                <button
+                  type="button"
+                  class="link-subtle"
+                  style="background: transparent; border: 0; padding: 0; font-family: inherit"
+                  @click="switchTab('pwd')"
+                >
+                  ← 返回密码登录
+                </button>
+              </div>
+
+              <div>
+                <label class="field-label" for="reset-email">注册邮箱</label>
+                <div class="field-wrap">
+                  <span class="material-symbols-outlined field-icon">mail</span>
+                  <input
+                    id="reset-email"
+                    v-model.trim="resetEmail"
+                    class="field-input"
+                    type="email"
+                    placeholder="请输入已注册的邮箱地址"
+                    autocomplete="email"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label class="field-label" for="reset-code">6 位邮箱验证码</label>
+                <div class="code-row">
+                  <div class="field-wrap" style="flex: 1">
+                    <span class="material-symbols-outlined field-icon">pin</span>
+                    <input
+                      id="reset-code"
+                      v-model.trim="resetCode"
+                      class="field-input"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="6"
+                      placeholder="输入 6 位数字验证码"
+                      autocomplete="one-time-code"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-code"
+                    :disabled="sendingResetCode || resetCountdown > 0"
+                    @click="handleSendResetCode"
+                  >
+                    {{ sendingResetCode ? '发送中…' : resetCountdown > 0 ? `${resetCountdown}s 后重试` : '获取验证码' }}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label class="field-label" for="reset-pass">新密码</label>
+                <div class="field-wrap">
+                  <span class="material-symbols-outlined field-icon">lock_reset</span>
+                  <input
+                    id="reset-pass"
+                    v-model="resetNewPassword"
+                    class="field-input"
+                    type="password"
+                    minlength="6"
+                    placeholder="设置至少 6 位新密码"
+                    autocomplete="new-password"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label class="field-label" for="reset-pass-confirm">确认新密码</label>
+                <div class="field-wrap">
+                  <span class="material-symbols-outlined field-icon">check_circle</span>
+                  <input
+                    id="reset-pass-confirm"
+                    v-model="resetPasswordConfirm"
+                    class="field-input"
+                    type="password"
+                    minlength="6"
+                    placeholder="再次输入新密码"
+                    autocomplete="new-password"
+                  />
+                </div>
+              </div>
+
+              <p v-if="infoMessage" class="info-text">{{ infoMessage }}</p>
+              <p v-if="errorMessage" class="error-text">{{ errorMessage }}</p>
+
+              <button type="submit" class="btn-primary" :disabled="loading">
+                <span>{{ loading ? '重置中…' : '确认重置密码' }}</span>
+                <span class="material-symbols-outlined" style="font-size: 16px">arrow_forward</span>
+              </button>
+            </form>
+
             <div class="register-line">
               <span>还没有 Mosic 家庭账号？</span>
               <span class="link-primary" style="margin-left: 4px" @click="goRegister">立即注册新账本</span>
@@ -226,7 +331,7 @@ const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 
-const tab = ref<'pwd' | 'sms'>('pwd')
+const tab = ref<'pwd' | 'sms' | 'reset'>('pwd')
 const email = ref('')
 const password = ref('')
 const remember = ref(true)
@@ -242,10 +347,43 @@ const countdown = ref(0)
 const infoMessage = ref('')
 let countdownTimer: ReturnType<typeof setInterval> | null = null
 
-function switchTab(next: 'pwd' | 'sms') {
+// 忘记密码重置状态
+const resetEmail = ref('')
+const resetCode = ref('')
+const resetNewPassword = ref('')
+const resetPasswordConfirm = ref('')
+const sendingResetCode = ref(false)
+const resetCountdown = ref(0)
+let resetCountdownTimer: ReturnType<typeof setInterval> | null = null
+
+function switchTab(next: 'pwd' | 'sms' | 'reset') {
   tab.value = next
   errorMessage.value = ''
   infoMessage.value = ''
+}
+
+function openResetPassword() {
+  resetEmail.value = email.value || codeEmail.value || ''
+  resetCode.value = ''
+  resetNewPassword.value = ''
+  resetPasswordConfirm.value = ''
+  switchTab('reset')
+}
+
+function startResetCountdown(seconds = 60) {
+  if (resetCountdownTimer) clearInterval(resetCountdownTimer)
+  resetCountdown.value = Math.max(1, seconds)
+  resetCountdownTimer = setInterval(() => {
+    if (resetCountdown.value <= 1) {
+      resetCountdown.value = 0
+      if (resetCountdownTimer) {
+        clearInterval(resetCountdownTimer)
+        resetCountdownTimer = null
+      }
+    } else {
+      resetCountdown.value -= 1
+    }
+  }, 1000)
 }
 
 function startCountdown(seconds = 60) {
@@ -351,10 +489,79 @@ async function handleCodeLogin() {
   }
 }
 
+async function handleSendResetCode() {
+  errorMessage.value = ''
+  infoMessage.value = ''
+
+  if (!resetEmail.value) {
+    errorMessage.value = '请先输入已注册的邮箱'
+    return
+  }
+
+  sendingResetCode.value = true
+  try {
+    const res = await authApi.sendResetPasswordCode(resetEmail.value)
+    infoMessage.value = '重置密码验证码已发送至您的邮箱，请注意查收（5 分钟内有效）'
+    startResetCountdown(res?.cooldown || 60)
+  } catch (e: any) {
+    if (e instanceof ApiError && e.status === 429) {
+      const retry = Number(e.data?.data?.retry_after || 60)
+      startResetCountdown(retry)
+    }
+    errorMessage.value = e instanceof ApiError ? e.message : '发送重置验证码失败，请稍后重试'
+  } finally {
+    sendingResetCode.value = false
+  }
+}
+
+async function handleResetPassword() {
+  errorMessage.value = ''
+  infoMessage.value = ''
+
+  if (!resetEmail.value) {
+    errorMessage.value = '请输入已注册的邮箱'
+    return
+  }
+  if (!/^\d{6}$/.test(resetCode.value)) {
+    errorMessage.value = '请输入 6 位数字验证码'
+    return
+  }
+  if (resetNewPassword.value.length < 6) {
+    errorMessage.value = '新密码长度至少为 6 位'
+    return
+  }
+  if (resetNewPassword.value !== resetPasswordConfirm.value) {
+    errorMessage.value = '两次输入的新密码不一致'
+    return
+  }
+
+  loading.value = true
+  try {
+    await authApi.resetPassword({
+      email: resetEmail.value,
+      code: resetCode.value,
+      password: resetNewPassword.value,
+      password_confirmation: resetPasswordConfirm.value
+    })
+    email.value = resetEmail.value
+    password.value = ''
+    tab.value = 'pwd'
+    infoMessage.value = '密码已重置成功，请使用新密码登录'
+  } catch (e: any) {
+    errorMessage.value = e instanceof ApiError ? e.message : '密码重置失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
 onUnmounted(() => {
   if (countdownTimer) {
     clearInterval(countdownTimer)
     countdownTimer = null
+  }
+  if (resetCountdownTimer) {
+    clearInterval(resetCountdownTimer)
+    resetCountdownTimer = null
   }
 })
 </script>

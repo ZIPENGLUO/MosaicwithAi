@@ -64,7 +64,7 @@
           </div>
           <span class="text-[11px] text-secondary font-medium flex items-center gap-1">
             <span class="material-symbols-outlined text-xs">verified_user</span>
-            {{ ledgerStore.hasMultipleMembers ? '2位主理人 · 1位长辈 · 1位儿童' : '当前为单人独立主账号' }}
+            {{ memberRoleSummaryText }}
           </span>
         </div>
       </div>
@@ -106,7 +106,7 @@
       <!-- 指标 3: 待对账分摊款 -->
       <div class="p-4 rounded-xl bg-surface-container-lowest shadow-sm border border-outline-variant/20 flex flex-col justify-between hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between mb-1">
-          <span class="text-xs text-on-surface-variant font-medium">本期待对账分摊</span>
+          <span class="text-xs text-on-surface-variant font-medium">本月 AA 待分摊差额</span>
           <div class="w-7 h-7 rounded-full bg-primary-container/20 text-primary flex items-center justify-center">
             <span class="material-symbols-outlined text-sm">currency_exchange</span>
           </div>
@@ -114,31 +114,32 @@
         <div class="flex flex-col gap-1">
           <div class="flex items-baseline gap-1">
             <span class="text-sm font-headline-sm text-on-surface-variant">¥</span>
-            <span class="font-amount-display text-2xl font-bold text-primary">{{ pendingSettlementAmount.toFixed(2) }}</span>
+            <span class="font-amount-display text-2xl font-bold text-primary">{{ settlementSummary.totalSettlement.toFixed(2) }}</span>
           </div>
-          <span class="text-[11px] text-on-surface-variant flex items-center gap-1">
-            <span class="w-1.5 h-1.5 rounded-full" :class="pendingSettlementAmount > 0 ? 'bg-primary animate-pulse' : 'bg-secondary'"></span>
-            {{ pendingSettlementAmount > 0 ? '陈先生应结算给林知栖' : '全部账目已结清' }}
+          <span class="text-[11px] text-on-surface-variant flex items-center gap-1 truncate">
+            <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="settlementSummary.totalSettlement > 0 ? 'bg-primary animate-pulse' : 'bg-secondary'"></span>
+            {{ settlementSummary.headline }}
           </span>
         </div>
       </div>
 
-      <!-- 指标 4: 应急储备资金池 -->
+      <!-- 指标 4: 本月账本净结余 -->
       <div class="p-4 rounded-xl bg-surface-container-lowest shadow-sm border border-outline-variant/20 flex flex-col justify-between hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between mb-1">
-          <span class="text-xs text-on-surface-variant font-medium">共有应急储备金</span>
+          <span class="text-xs text-on-surface-variant font-medium">本月账本净结余</span>
           <div class="w-7 h-7 rounded-full bg-secondary/10 text-secondary flex items-center justify-center">
-            <span class="material-symbols-outlined text-sm">shield_with_heart</span>
+            <span class="material-symbols-outlined text-sm">account_balance_wallet</span>
           </div>
         </div>
         <div class="flex flex-col gap-1">
           <div class="flex items-baseline gap-1">
-            <span class="text-sm font-headline-sm text-on-surface-variant">¥</span>
-            <span class="font-amount-display text-2xl font-bold text-on-surface">50,000</span>
+            <span class="text-sm font-headline-sm text-on-surface-variant">{{ monthlyNetSavings >= 0 ? '+¥' : '-¥' }}</span>
+            <span class="font-amount-display text-2xl font-bold" :class="monthlyNetSavings >= 0 ? 'text-secondary' : 'text-primary'">
+              {{ Math.abs(monthlyNetSavings).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+            </span>
           </div>
-          <span class="text-[11px] text-secondary font-semibold flex items-center gap-1">
-            <span class="material-symbols-outlined text-xs">trending_up</span>
-            年化 2.85% · 随时备用调配
+          <span class="text-[11px] text-on-surface-variant font-medium truncate">
+            收入 ¥{{ monthlyIncome.toLocaleString('zh-CN') }} · 支出 ¥{{ monthlyExpense.toLocaleString('zh-CN') }}
           </span>
         </div>
       </div>
@@ -211,27 +212,26 @@
                   <div class="flex flex-col items-end">
                     <span class="text-xs text-on-surface-variant">本月已支出</span>
                     <span class="font-amount-table font-bold text-base text-on-surface">
-                      ¥{{ member.spentAmount.toLocaleString() }}
+                      ¥{{ member.spentAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    class="px-2.5 py-1 rounded-lg text-xs font-medium bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors cursor-pointer"
-                    @click="openEditQuotaDialog(member)"
+                  <router-link
+                    to="/analytics"
+                    class="px-2.5 py-1 rounded-lg text-xs font-medium bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors no-underline"
                   >
-                    调整额度
-                  </button>
+                    消费分析
+                  </router-link>
                 </div>
               </div>
 
-              <!-- 支出进度条与预算占用 -->
+              <!-- 支出占比进度条 -->
               <div class="flex flex-col gap-1.5 pt-2 border-t border-outline-variant/15">
                 <div class="flex items-center justify-between text-xs">
                   <span class="text-on-surface-variant">
-                    月度支出预算额度: <b>¥{{ member.budgetQuota.toLocaleString() }}</b>
+                    占本月总支出比例（共 <b>{{ member.count }}</b> 笔）
                   </span>
-                  <span class="font-semibold" :class="member.percentUsed > 90 ? 'text-primary' : 'text-on-surface'">
-                    使用率 {{ member.percentUsed }}%
+                  <span class="font-semibold text-on-surface">
+                    {{ member.percentUsed }}%
                   </span>
                 </div>
                 <div class="w-full bg-surface-container-high h-2 rounded-full overflow-hidden">
@@ -245,14 +245,17 @@
               <!-- 负责核心领域微标 -->
               <div class="flex items-center justify-between text-[11px] text-on-surface-variant flex-wrap gap-2 pt-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="text-on-surface-variant">专注领域:</span>
-                  <span
-                    v-for="cat in member.categories"
-                    :key="cat"
-                    class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface border border-outline-variant/20 font-medium"
-                  >
-                    {{ cat }}
-                  </span>
+                  <span class="text-on-surface-variant">主要支出:</span>
+                  <template v-if="member.categories.length > 0">
+                    <span
+                      v-for="cat in member.categories"
+                      :key="cat"
+                      class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface border border-outline-variant/20 font-medium"
+                    >
+                      {{ cat }}
+                    </span>
+                  </template>
+                  <span v-else class="text-on-surface-variant/70">本月暂无支出</span>
                 </div>
 
                 <div class="flex items-center gap-2">
@@ -283,46 +286,59 @@
             </span>
           </div>
 
-          <!-- 双人出资约定比例条 -->
+          <!-- 真实成员出资比例条 -->
           <div class="p-3 bg-surface-container-low rounded-xl border border-outline-variant/20 flex flex-col gap-2">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-semibold text-on-surface">家庭约定出资配比</span>
-              <span class="text-primary font-bold">林知栖 55% : 陈先生 45%</span>
+            <div class="flex items-center justify-between text-xs gap-2">
+              <span class="font-semibold text-on-surface shrink-0">本月成员实际出资占比</span>
+              <span class="text-primary font-bold truncate">
+                {{ monthlyExpense > 0 ? `总支出 ¥${monthlyExpense.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '暂无支出' }}
+              </span>
             </div>
-            <div class="w-full h-2 rounded-full flex overflow-hidden bg-surface-container-highest">
-              <div class="h-full bg-primary" style="width: 55%" title="林知栖 55%"></div>
-              <div class="h-full bg-secondary" style="width: 45%" title="陈先生 45%"></div>
+            <div v-if="monthlyExpense > 0" class="w-full h-2.5 rounded-full flex overflow-hidden bg-surface-container-highest">
+              <div
+                v-for="m in memberList"
+                :key="m.id"
+                class="h-full transition-all duration-500"
+                :style="{ width: `${m.percentUsed}%`, backgroundColor: m.themeColor }"
+                :title="`${m.name} ¥${m.spentAmount.toFixed(2)} (${m.percentUsed}%)`"
+              ></div>
             </div>
-            <div class="flex items-center justify-between text-[11px] text-on-surface-variant">
-              <span>林知栖垫付更多开销</span>
-              <span>陈先生按月归集结算</span>
+            <div v-else class="w-full h-2.5 rounded-full bg-surface-container-highest"></div>
+            <div class="flex items-center justify-between flex-wrap gap-x-3 gap-y-1 text-[11px] text-on-surface-variant">
+              <span v-for="m in memberList" :key="m.id" class="inline-flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full shrink-0" :style="{ backgroundColor: m.themeColor }"></span>
+                <span>{{ m.name }} {{ m.percentUsed }}%（¥{{ m.spentAmount.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) }}）</span>
+              </span>
             </div>
           </div>
 
-          <!-- 待确认清算事项卡片 -->
+          <!-- 真实 AA 均摊清算建议 -->
           <div
-            v-if="pendingSettlementAmount > 0"
+            v-if="settlementSummary.transfers.length > 0"
             class="p-3.5 rounded-xl bg-primary/5 border border-primary/20 flex flex-col gap-2.5"
           >
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-primary text-base">payments</span>
-                <span class="font-bold text-xs text-on-surface">周末山姆大采购协同清算</span>
+                <span class="font-bold text-xs text-on-surface">本月 AA 均摊测算（人均 ¥{{ settlementSummary.avg.toFixed(2) }}）</span>
               </div>
-              <span class="font-amount-table font-bold text-primary text-sm">¥{{ pendingSettlementAmount.toFixed(2) }}</span>
+              <span class="font-amount-table font-bold text-primary text-sm">¥{{ settlementSummary.totalSettlement.toFixed(2) }}</span>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <div
+                v-for="(t, idx) in settlementSummary.transfers"
+                :key="idx"
+                class="px-2.5 py-2 rounded-lg bg-white border border-primary/15 flex items-center justify-between text-xs"
+              >
+                <span class="text-on-surface">
+                  <strong>{{ t.from }}</strong> 应转给 <strong>{{ t.to }}</strong>
+                </span>
+                <span class="font-amount-table font-bold text-primary">¥{{ t.amount.toFixed(2) }}</span>
+              </div>
             </div>
             <p class="text-[11px] text-on-surface-variant leading-relaxed">
-              林知栖垫付周末生活采购总额 ¥2,600，按 55%:45% 分摊规则，陈先生应承担 ¥1,170.00。
+              以上金额按当前账本本月真实支出在 {{ memberList.length }} 位成员间等额测算，仅供参考对账。
             </p>
-            <div class="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                class="px-3 py-1.5 rounded-lg bg-primary-container hover:bg-primary text-on-primary text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                @click="confirmSettlement"
-              >
-                确认已转账结清
-              </button>
-            </div>
           </div>
 
           <div
@@ -330,38 +346,69 @@
             class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20 flex items-center justify-center gap-2 text-secondary text-xs font-medium"
           >
             <span class="material-symbols-outlined text-sm">check_circle</span>
-            <span>本月家庭出资账目已全部对齐结清，无待办分摊！</span>
+            <span>{{ memberList.length < 2 ? '单人账本无需成员间分摊结算' : '本月暂无待分摊支出，各成员出资已均衡！' }}</span>
           </div>
         </div>
 
         <!-- 板块 2: 实时协同动态时光轴 -->
         <div class="bg-surface-container-lowest p-5 rounded-xl border border-outline-variant/20 shadow-sm flex flex-col gap-3.5">
-          <div class="flex items-center justify-between pb-2 border-b border-surface-container-high/60">
+          <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface-container-high/60 flex-wrap">
             <div>
-              <h3 class="font-headline-sm text-base text-on-surface font-bold">协同动态流水</h3>
-              <p class="text-xs text-on-surface-variant mt-0.5">全员记账、预算调整与票据入账实时审计</p>
+              <h3 class="font-headline-sm text-base text-on-surface font-bold">关键操作审计记录</h3>
+              <p class="text-xs text-on-surface-variant mt-0.5">流水增删改、OCR 入账、预算、周期规则与权限变更真实留痕</p>
             </div>
-            <span class="material-symbols-outlined text-on-surface-variant text-base">history</span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button
+                v-for="tab in activityFilters"
+                :key="tab.value"
+                type="button"
+                class="px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer transition-colors"
+                :class="activityFilter === tab.value
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'"
+                @click="activityFilter = tab.value; void loadActivityLogs()"
+              >
+                {{ tab.label }}
+              </button>
+              <button
+                type="button"
+                class="p-1 rounded-lg hover:bg-surface-container-low text-on-surface-variant hover:text-primary cursor-pointer"
+                title="刷新审计日志"
+                @click="loadActivityLogs()"
+              >
+                <span class="material-symbols-outlined text-base" :class="{ 'animate-spin': loadingLogs }">refresh</span>
+              </button>
+            </div>
           </div>
 
-          <div class="flex flex-col gap-3">
+          <div v-if="loadingLogs && activityLogs.length === 0" class="py-8 text-center text-xs text-on-surface-variant">
+            正在加载账本审计记录…
+          </div>
+          <div v-else-if="activityLogs.length === 0" class="py-8 text-center text-xs text-on-surface-variant">
+            当前筛选条件下暂无操作记录
+          </div>
+          <div v-else class="flex flex-col gap-3 max-h-80 overflow-y-auto pr-1">
             <div
-              v-for="(act, idx) in activityList"
-              :key="idx"
+              v-for="act in activityLogs"
+              :key="act.id"
               class="flex items-start gap-3 text-xs pb-3 border-b border-surface-container-high/50 last:border-0 last:pb-0"
             >
               <span
                 class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5"
-                :class="act.iconBg"
+                :class="actionIconMeta(act.action).bg"
               >
-                <span class="material-symbols-outlined text-sm" :class="act.iconColor">{{ act.icon }}</span>
+                <span class="material-symbols-outlined text-sm" :class="actionIconMeta(act.action).color">{{ actionIconMeta(act.action).icon }}</span>
               </span>
-              <div class="flex flex-col flex-1">
-                <div class="flex items-center justify-between">
-                  <span class="font-semibold text-on-surface">{{ act.title }}</span>
-                  <span class="text-[11px] text-on-surface-variant">{{ act.time }}</span>
+              <div class="flex flex-col flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-on-surface truncate">{{ act.summary }}</span>
+                  <span class="text-[11px] text-on-surface-variant shrink-0 font-mono">{{ formatLogTime(act.created_at) }}</span>
                 </div>
-                <p class="text-on-surface-variant text-[11px] mt-0.5 leading-relaxed">{{ act.detail }}</p>
+                <p class="text-on-surface-variant text-[11px] mt-0.5 leading-relaxed">
+                  操作人：{{ act.user?.name || '系统任务' }}
+                  <span class="mx-1">·</span>
+                  动作：<span class="font-mono">{{ act.action }}</span>
+                </p>
               </div>
             </div>
           </div>
@@ -425,56 +472,7 @@
       </div>
     </div>
 
-    <!-- 5. 调整额度模态弹窗 -->
-    <div
-      v-if="showEditQuotaModal && currentEditMember"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-    >
-      <div class="bg-surface-container-lowest rounded-2xl max-w-sm w-full p-6 shadow-xl border border-outline-variant/30 flex flex-col gap-4">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2 text-primary font-bold">
-            <span class="material-symbols-outlined text-xl">tune</span>
-            <span class="text-base">调整「{{ currentEditMember.name }}」配额</span>
-          </div>
-          <button class="text-on-surface-variant hover:text-on-surface cursor-pointer" type="button" @click="showEditQuotaModal = false">
-            <span class="material-symbols-outlined">close</span>
-          </button>
-        </div>
-
-        <div class="flex flex-col gap-3 text-xs">
-          <p class="text-on-surface-variant">
-            设定该成员本月专属支出限额，当支出超过 80% 时系统将推送关怀提醒。
-          </p>
-          <div class="flex flex-col gap-1">
-            <label class="font-semibold text-on-surface">月度预算配额 (元)</label>
-            <input
-              v-model="editQuotaValue"
-              type="number"
-              class="w-full h-10 px-3 rounded-lg border border-outline-variant/40 bg-surface-container-low text-on-surface focus:outline-none focus:border-primary font-amount-table text-base"
-            />
-          </div>
-        </div>
-
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-surface-container">
-          <button
-            type="button"
-            class="px-4 py-2 rounded-lg text-xs font-semibold text-on-surface-variant hover:bg-surface-container"
-            @click="showEditQuotaModal = false"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            class="px-4 py-2 rounded-lg text-xs font-semibold bg-primary-container text-on-primary hover:bg-primary shadow-xs"
-            @click="saveQuota"
-          >
-            保存配置
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 6. 成功提示 Toast 浮层 -->
+    <!-- 5. 成功提示 Toast 浮层 -->
     <div
       class="fixed bottom-6 right-6 z-50 transition-all duration-300 flex items-center gap-3 bg-inverse-surface text-inverse-on-surface px-4 py-3 rounded-xl shadow-xl border border-outline/20"
       :class="toastVisible ? 'translate-y-0 opacity-100' : 'translate-y-20 opacity-0 pointer-events-none'"
@@ -492,11 +490,14 @@ import { useAuthStore } from '../stores/auth'
 import { notificationApi } from '../api/notification'
 import { ledgerApi } from '../api/ledger'
 import { budgetApi, type BudgetSummary } from '../api/budget'
+import { activityApi, type ActivityLogRecord } from '../api/activity'
+import { analyticsApi, type AnalyticsResponse } from '../api/analytics'
 
 const ledgerStore = useLedgerStore()
 const authStore = useAuthStore()
 const isOwner = computed(() => ledgerStore.currentLedgerConfig?.owner_id === authStore.user?.id)
 const budgetSummary = ref<BudgetSummary | null>(null)
+const monthAnalytics = ref<AnalyticsResponse | null>(null)
 
 async function loadFamilyBudget() {
   const id = ledgerStore.currentLedgerId
@@ -508,15 +509,39 @@ async function loadFamilyBudget() {
   }
 }
 
-watch(() => ledgerStore.currentLedgerId, () => { void loadFamilyBudget() })
+async function loadFamilyAnalytics() {
+  const id = ledgerStore.currentLedgerId
+  if (!id) { monthAnalytics.value = null; return }
+  try {
+    monthAnalytics.value = await analyticsApi.get(id, { dimension: 'month' })
+  } catch {
+    monthAnalytics.value = null
+  }
+}
+
+const refreshFamilyOnEvent = () => {
+  void loadFamilyBudget()
+  void loadFamilyAnalytics()
+  void loadActivityLogs()
+}
+
+watch(() => ledgerStore.currentLedgerId, () => {
+  void loadFamilyBudget()
+  void loadFamilyAnalytics()
+  void loadActivityLogs()
+})
 onMounted(() => {
   void loadFamilyBudget()
-  window.addEventListener('transactions-updated', loadFamilyBudget)
-  window.addEventListener('budgets-updated', loadFamilyBudget)
+  void loadFamilyAnalytics()
+  void loadActivityLogs()
+  window.addEventListener('transactions-updated', refreshFamilyOnEvent)
+  window.addEventListener('budgets-updated', refreshFamilyOnEvent)
+  window.addEventListener('notifications-updated', refreshFamilyOnEvent)
 })
 onUnmounted(() => {
-  window.removeEventListener('transactions-updated', loadFamilyBudget)
-  window.removeEventListener('budgets-updated', loadFamilyBudget)
+  window.removeEventListener('transactions-updated', refreshFamilyOnEvent)
+  window.removeEventListener('budgets-updated', refreshFamilyOnEvent)
+  window.removeEventListener('notifications-updated', refreshFamilyOnEvent)
 })
 const inviting = ref(false)
 const changingRole = ref(false)
@@ -545,150 +570,162 @@ interface MemberItem {
   dutyIcon: string
   dutyDesc: string
   spentAmount: number
-  budgetQuota: number
+  count: number
   percentUsed: number
   categories: string[]
   permissionLevel: string
   isCurrentUser?: boolean
 }
 
-// 模拟家庭账本全员体系 (在个人模式下自动自适应当前账号)
-const familyMembers = ref<MemberItem[]>([
-  {
-    id: 'lin',
-    name: '林知栖',
-    role: '妈妈 · 账本主理人',
-    roleBadgeClass: 'bg-primary/10 text-primary',
-    avatar: '/avatars/user-lin.png',
-    themeColor: '#d97757',
-    dutyIcon: 'home',
-    dutyDesc: '主理生活日用、宝宝健康与食材采买',
-    spentAmount: 6890,
-    budgetQuota: 8000,
-    percentUsed: 86,
-    categories: ['生鲜食材', '育儿教育', '美妆日用'],
-    permissionLevel: '最高权限 · 具备资金调配权',
-    isCurrentUser: true
-  },
-  {
-    id: 'chen',
-    name: '陈先生',
-    role: '爸爸 · 联合主理人',
-    roleBadgeClass: 'bg-secondary/15 text-secondary',
-    avatar: '/avatars/member-chen.png',
-    themeColor: '#41674c',
-    dutyIcon: 'directions_car',
-    dutyDesc: '主导住房按揭、物业宽带与车辆保养',
-    spentAmount: 5590,
-    budgetQuota: 7000,
-    percentUsed: 79,
-    categories: ['按揭房贷', '车辆维护', '数码家电'],
-    permissionLevel: '管理权限 · 支持预算与票据审核'
-  },
-  {
-    id: 'child',
-    name: '林小满',
-    role: '女儿 · 零花教育金',
-    roleBadgeClass: 'bg-primary-fixed/30 text-on-primary-fixed-variant',
-    avatar: '/avatars/刘海女孩.png',
-    themeColor: '#e29578',
-    dutyIcon: 'school',
-    dutyDesc: '兴趣拓展培训、图书文具与成长储蓄',
-    spentAmount: 925,
-    budgetQuota: 1500,
-    percentUsed: 61,
-    categories: ['课外才艺', '绘本玩具', '零花储蓄'],
-    permissionLevel: '受限权限 · 支出需主理人复核'
-  },
-  {
-    id: 'elder',
-    name: '苏外婆',
-    role: '长辈 · 居家备用金',
-    roleBadgeClass: 'bg-surface-container-highest text-on-surface-variant',
-    avatar: '/avatars/白发老奶奶.png',
-    themeColor: '#88726c',
-    dutyIcon: 'medication',
-    dutyDesc: '便民早市食材采买、健康医药备用',
-    spentAmount: 592,
-    budgetQuota: 2000,
-    percentUsed: 29,
-    categories: ['便民早市', '常备药箱', '社区理疗'],
-    permissionLevel: '代记账权限 · 专享快捷记账'
-  }
-])
+const MEMBER_THEME_COLORS = ['#d97757', '#41674c', '#e29578', '#88726c', '#5b7c99', '#a66b4c']
 
-const personalMember = ref<MemberItem[]>([
-  {
-    id: 'lin',
-    name: '林知栖',
-    role: '主账号 · 个人主理人',
-    roleBadgeClass: 'bg-primary/10 text-primary',
-    avatar: '/avatars/user-lin.png',
-    themeColor: '#d97757',
-    dutyIcon: 'person',
-    dutyDesc: '个人自主生活、职业发展与品质消费',
-    spentAmount: 12480,
-    budgetQuota: 15000,
-    percentUsed: 83,
-    categories: ['餐饮美食', '居住日常', '自我增值', '休闲体验'],
-    permissionLevel: '最高权限 · 个人私密独享',
-    isCurrentUser: true
-  }
-])
-
-const memberList = computed(() => {
-  return ledgerStore.currentMembers.map(m => ({
-    ...personalMember.value[0]!, id: String(m.id), name: m.name, avatar: m.avatar,
-    role: m.roleLabel, isCurrentUser: m.id === authStore.user?.id,
-    dutyDesc: '账本成员', permissionLevel: m.role === 'member' ? '可管理自己的流水' : '可管理账本内流水',
-    spentAmount: 0, budgetQuota: 0, percentUsed: 0, categories: []
-  }))
+const memberList = computed<MemberItem[]>(() => {
+  const divisions = monthAnalytics.value?.member_division ?? []
+  const byId = new Map(divisions.map(d => [d.id, d]))
+  return ledgerStore.currentMembers.map((m, idx) => {
+    const div = byId.get(m.id)
+    const isOwnerRole = m.role === 'owner'
+    const isAdminRole = m.role === 'admin'
+    return {
+      id: String(m.id),
+      name: m.name,
+      avatar: m.avatar,
+      role: m.roleLabel,
+      roleBadgeClass: isOwnerRole
+        ? 'bg-primary/10 text-primary'
+        : isAdminRole
+          ? 'bg-secondary/15 text-secondary'
+          : 'bg-surface-container-highest text-on-surface-variant',
+      themeColor: MEMBER_THEME_COLORS[idx % MEMBER_THEME_COLORS.length]!,
+      dutyIcon: isOwnerRole ? 'home' : isAdminRole ? 'shield_person' : 'person',
+      dutyDesc: isOwnerRole ? '账本所有者 · 全权限管理' : isAdminRole ? '账本管理员 · 可协同审核' : '普通成员 · 日常协同记账',
+      spentAmount: Number(div?.amount ?? 0),
+      count: Number(div?.count ?? 0),
+      percentUsed: Math.round(Number(div?.percent ?? 0)),
+      categories: (div?.top_categories ?? []).slice(0, 3).map(c => c.label),
+      permissionLevel: m.role === 'member' ? '可管理自己的流水' : '可管理账本内流水',
+      isCurrentUser: m.id === authStore.user?.id,
+    }
+  })
 })
 
-// 待清算分摊金额
-const pendingSettlementAmount = ref(1170.00)
+const memberRoleSummaryText = computed(() => {
+  const members = ledgerStore.currentMembers
+  if (members.length <= 1) return '当前为单人独立主账号'
+  const owners = members.filter(m => m.role === 'owner').length
+  const admins = members.filter(m => m.role === 'admin').length
+  const normals = members.length - owners - admins
+  const parts: string[] = []
+  if (owners) parts.push(`${owners}位所有者`)
+  if (admins) parts.push(`${admins}位管理员`)
+  if (normals) parts.push(`${normals}位成员`)
+  return parts.join(' · ')
+})
 
-// 协同流水动态
-const activityList = ref([
-  {
-    icon: 'edit_calendar',
-    iconBg: 'bg-secondary/15',
-    iconColor: 'text-secondary',
-    title: '陈先生 更新了 10 月车辆保养专项预算',
-    time: '12 分钟前',
-    detail: '原预算 ¥1,500 上调至 ¥2,000，增加换季防冻液与四轮定位专项。'
-  },
-  {
-    icon: 'receipt_long',
-    iconBg: 'bg-primary/10',
-    iconColor: 'text-primary',
-    title: '林知栖 确认了山姆大采购智能票据',
-    time: '今天 09:24',
-    detail: '提取 4 项生鲜明细共 ¥428.50，自动归集至公用主账户。'
-  },
-  {
-    icon: 'medical_services',
-    iconBg: 'bg-primary-container/20',
-    iconColor: 'text-primary',
-    title: '苏外婆 发生一笔常备药箱备用金支出',
-    time: '昨天 18:42',
-    detail: '药房代扣 ¥156.40，备用金余额充裕。'
-  },
-  {
-    icon: 'savings',
-    iconBg: 'bg-secondary/15',
-    iconColor: 'text-secondary',
-    title: '系统自动执行：结余转存家庭应急金',
-    time: '3 天前',
-    detail: '上月净结余的 60% (¥3,600) 已转入稳健收益理财池。'
+const monthlyIncome = computed(() => Number(monthAnalytics.value?.kpi?.total_income ?? 0))
+const monthlyExpense = computed(() => Number(monthAnalytics.value?.kpi?.total_expense ?? 0))
+const monthlyNetSavings = computed(() => Number(monthAnalytics.value?.kpi?.net_savings ?? 0))
+
+// 基于当月真实支出的 AA 等额均摊清算计算
+const settlementSummary = computed(() => {
+  const members = memberList.value
+  const total = monthlyExpense.value
+  if (members.length < 2 || total <= 0) {
+    return {
+      avg: members.length > 0 ? Math.round((total / members.length) * 100) / 100 : 0,
+      totalSettlement: 0,
+      transfers: [] as Array<{ from: string; to: string; amount: number }>,
+      headline: members.length < 2 ? '单人账本无需分摊' : '本月暂无待分摊支出',
+    }
   }
-])
+  const avg = total / members.length
+  const creditors: Array<{ name: string; diff: number }> = []
+  const debtors: Array<{ name: string; diff: number }> = []
+  for (const m of members) {
+    const delta = m.spentAmount - avg
+    if (delta > 0.01) creditors.push({ name: m.name, diff: delta })
+    else if (delta < -0.01) debtors.push({ name: m.name, diff: -delta })
+  }
+  creditors.sort((a, b) => b.diff - a.diff)
+  debtors.sort((a, b) => b.diff - a.diff)
+
+  const transfers: Array<{ from: string; to: string; amount: number }> = []
+  let i = 0
+  let j = 0
+  while (i < debtors.length && j < creditors.length) {
+    const debtor = debtors[i]!
+    const creditor = creditors[j]!
+    const amt = Math.min(debtor.diff, creditor.diff)
+    if (amt >= 0.01) {
+      transfers.push({
+        from: debtor.name,
+        to: creditor.name,
+        amount: Math.round(amt * 100) / 100,
+      })
+    }
+    debtor.diff -= amt
+    creditor.diff -= amt
+    if (debtor.diff < 0.01) i++
+    if (creditor.diff < 0.01) j++
+  }
+
+  const totalSettlement = Math.round(transfers.reduce((s, t) => s + t.amount, 0) * 100) / 100
+  const headline = transfers.length > 0
+    ? `${transfers[0]!.from} 应分摊给 ${transfers[0]!.to}`
+    : '各成员出资已均衡'
+
+  return {
+    avg: Math.round(avg * 100) / 100,
+    totalSettlement,
+    transfers,
+    headline,
+  }
+})
+
+// 真实账本操作审计日志
+const activityLogs = ref<ActivityLogRecord[]>([])
+const loadingLogs = ref(false)
+const activityFilter = ref('all')
+const activityFilters = [
+  { label: '全部', value: 'all' },
+  { label: '记账', value: 'transaction' },
+  { label: 'OCR', value: 'ocr' },
+  { label: '预算', value: 'budget' },
+  { label: '周期', value: 'recurring' },
+  { label: '协作', value: 'member' }
+]
+
+async function loadActivityLogs() {
+  const id = ledgerStore.currentLedgerId
+  if (!id) { activityLogs.value = []; return }
+  loadingLogs.value = true
+  try {
+    const res = await activityApi.list(id, activityFilter.value, 1, 20)
+    activityLogs.value = res.data ?? []
+  } catch {
+    activityLogs.value = []
+  } finally {
+    loadingLogs.value = false
+  }
+}
+
+function formatLogTime(raw: string): string {
+  if (!raw) return ''
+  return new Date(raw).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+function actionIconMeta(action: string) {
+  if (action.startsWith('budget')) return { icon: 'track_changes', bg: 'bg-secondary/15', color: 'text-secondary' }
+  if (action.startsWith('ocr')) return { icon: 'document_scanner', bg: 'bg-primary/10', color: 'text-primary' }
+  if (action.startsWith('recurring')) return { icon: 'autorenew', bg: 'bg-primary-container/20', color: 'text-primary' }
+  if (action.startsWith('member')) return { icon: 'group', bg: 'bg-secondary/15', color: 'text-secondary' }
+  if (action.includes('delete')) return { icon: 'delete', bg: 'bg-error-container/60', color: 'text-error' }
+  if (action.includes('export')) return { icon: 'file_download', bg: 'bg-surface-container-high', color: 'text-on-surface' }
+  return { icon: 'receipt_long', bg: 'bg-primary/10', color: 'text-primary' }
+}
 
 // 弹窗与表单状态
 const showInviteModal = ref(false)
-const showEditQuotaModal = ref(false)
-const currentEditMember = ref<MemberItem | null>(null)
-const editQuotaValue = ref(0)
 const toastVisible = ref(false)
 const toastMsg = ref('')
 
@@ -721,35 +758,12 @@ const submitInviteMember = async () => {
   finally { inviting.value = false }
 }
 
-const openEditQuotaDialog = (member: MemberItem) => {
-  currentEditMember.value = member
-  editQuotaValue.value = member.budgetQuota
-  showEditQuotaModal.value = true
-}
-
-const saveQuota = () => {
-  if (currentEditMember.value) {
-    currentEditMember.value.budgetQuota = Number(editQuotaValue.value)
-    currentEditMember.value.percentUsed = Math.round((currentEditMember.value.spentAmount / currentEditMember.value.budgetQuota) * 100)
-    showToast(`已成功将「${currentEditMember.value.name}」的月度额度调整为 ¥${currentEditMember.value.budgetQuota.toLocaleString()}`)
+const openSettlementDialog = async () => {
+  await loadFamilyAnalytics()
+  if (settlementSummary.value.transfers.length > 0) {
+    showToast(`已重算本月 AA 均摊：人均 ¥${settlementSummary.value.avg.toFixed(2)}，共 ${settlementSummary.value.transfers.length} 笔待核对`)
+  } else {
+    showToast(`已对齐本月真实支出：${settlementSummary.value.headline}`)
   }
-  showEditQuotaModal.value = false
-}
-
-const confirmSettlement = () => {
-  pendingSettlementAmount.value = 0
-  activityList.value.unshift({
-    icon: 'done_all',
-    iconBg: 'bg-secondary/15',
-    iconColor: 'text-secondary',
-    title: '陈先生 与 林知栖 完成了本期分摊对账',
-    time: '刚刚',
-    detail: '结算金额 ¥1,170.00 已到账，本月分摊全部结清。'
-  })
-  showToast('结算对账成功！已同步计入本月结算对账凭证')
-}
-
-const openSettlementDialog = () => {
-  showToast('已对齐当前全部成员出资比例，正在生成本期协同对账清单')
 }
 </script>

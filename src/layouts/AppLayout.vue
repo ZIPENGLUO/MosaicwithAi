@@ -297,7 +297,7 @@ import NotificationBell from '../components/NotificationBell.vue'
 import { useAuthStore } from '../stores/auth'
 import { categoryApi, flattenLeaves } from '../api/category'
 import { accountApi } from '../api/account'
-import { transactionApi, localDateTime } from '../api/transaction'
+import { transactionApi, localDateTime, triggerBlobDownload } from '../api/transaction'
 import { budgetApi, type BudgetPeaceScore } from '../api/budget'
 import type { CategoryGroup, CategoryType } from '../interfaces'
 
@@ -540,7 +540,18 @@ const saveQuickBill = async () => {
   finally { savingQuickBill.value = false }
 }
 
-const handleExport = () => {
-  alert('财务流水报表导出就绪，正在生成 Excel / PDF 格式...')
+const exportingLayout = ref(false)
+const handleExport = async () => {
+  const ledgerId = ledgerStore.currentLedgerId
+  if (!ledgerId || exportingLayout.value) return
+  exportingLayout.value = true
+  try {
+    const blob = await transactionApi.exportCsv(ledgerId)
+    triggerBlobDownload(blob, `账目全量流水_${ledgerStore.currentLedger}_${localDateTime().slice(0, 10)}.csv`)
+  } catch (e) {
+    alert(e instanceof Error ? e.message : '导出报表失败')
+  } finally {
+    exportingLayout.value = false
+  }
 }
 </script>

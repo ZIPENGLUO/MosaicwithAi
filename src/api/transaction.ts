@@ -7,7 +7,7 @@ export interface TransactionPayload {
   occurred_at: string
   merchant?: string
   note?: string
-  source?: 'manual' | 'ocr'
+  source?: 'manual' | 'ocr' | 'recurring'
 }
 export interface TransactionAttachmentBrief {
   id: number
@@ -20,18 +20,40 @@ export interface TransactionAttachmentBrief {
 export interface TransactionRecord extends TransactionPayload {
   id: number
   created_by: number
-  source?: 'manual' | 'ocr'
+  source?: 'manual' | 'ocr' | 'recurring'
   account: { id: number; name: string } | null
   category: { id: number; name: string; parent_id: number } | null
   creator: { id: number; name: string; avatar?: string | null } | null
   attachments?: TransactionAttachmentBrief[]
 }
+export interface TransactionExportFilters {
+  from?: string
+  to?: string
+  type?: 'income' | 'expense'
+  category_id?: number
+  created_by?: number
+  keyword?: string
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export const transactionApi = {
   create: (ledgerId: number, payload: TransactionPayload) => api.post<TransactionRecord>(`/ledgers/${ledgerId}/transactions`, payload),
   update: (ledgerId: number, id: number, payload: Partial<TransactionPayload>) => api.put<TransactionRecord>(`/ledgers/${ledgerId}/transactions/${id}`, payload),
   list: (ledgerId: number, page = 1) => api.get<{ data: TransactionRecord[]; last_page: number }>(`/ledgers/${ledgerId}/transactions`, { page, per_page: 100 }),
   remove: (ledgerId: number, id: number) => api.delete(`/ledgers/${ledgerId}/transactions/${id}`),
-  batchRemove: (ledgerId: number, ids: number[]) => api.post(`/ledgers/${ledgerId}/transactions/batch-delete`, { ids })
+  batchRemove: (ledgerId: number, ids: number[]) => api.post(`/ledgers/${ledgerId}/transactions/batch-delete`, { ids }),
+  exportCsv: (ledgerId: number, filters?: TransactionExportFilters) =>
+    api.blob(`/ledgers/${ledgerId}/transactions/export`, filters)
 }
 export function localDateTime(date = new Date()) {
   const pad = (n: number) => String(n).padStart(2, '0')

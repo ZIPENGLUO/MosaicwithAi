@@ -79,8 +79,8 @@
           type="button"
           @click="triggerExport"
         >
-          <span class="material-symbols-outlined text-sm">health_and_safety</span>
-          <span>导出体检报告 (规划中)</span>
+          <span class="material-symbols-outlined text-sm">file_download</span>
+          <span>导出年度账目报表</span>
         </button>
       </div>
     </section>
@@ -548,6 +548,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { useLedgerStore } from '../stores/ledger'
 import { analyticsApi, type AnalyticsDimension, type AnalyticsResponse } from '../api/analytics'
+import { transactionApi, triggerBlobDownload } from '../api/transaction'
 import { aiApi, type AiInsightsData } from '../api/ai'
 
 const ledgerStore = useLedgerStore()
@@ -986,9 +987,27 @@ const updatePieChart = () => {
 
 const toastVisible = ref(false)
 const toastMsg = ref('')
-const triggerExport = () => {
-  toastMsg.value = 'PDF 报表导出功能正在规划中，目前可在“账目明细”查看完整流水'
-  toastVisible.value = true
+const exportingReport = ref(false)
+const triggerExport = async () => {
+  const ledgerId = ledgerStore.currentLedgerId
+  if (!ledgerId || exportingReport.value) return
+  exportingReport.value = true
+  try {
+    const year = selectedYear.value || analytics.value?.year || new Date().getFullYear()
+    const blob = await transactionApi.exportCsv(ledgerId, {
+      from: `${year}-01-01`,
+      to: `${year}-12-31`,
+      ...(activeMemberId.value !== 'all' ? { created_by: Number(activeMemberId.value) } : {})
+    })
+    triggerBlobDownload(blob, `统计对账明细_${ledgerStore.currentLedger}_${year}.csv`)
+    toastMsg.value = `已导出 ${year} 年账目统计明细 (CSV/Excel 可打开)`
+    toastVisible.value = true
+  } catch (e) {
+    toastMsg.value = e instanceof Error ? e.message : '报表导出失败'
+    toastVisible.value = true
+  } finally {
+    exportingReport.value = false
+  }
 }
 
 const handleResize = () => {

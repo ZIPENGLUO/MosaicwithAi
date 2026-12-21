@@ -44,6 +44,21 @@ export async function loginByCode(email: string, code: string): Promise<EmailCod
   return data
 }
 
+/** 发送重置密码邮箱验证码（仅限已注册邮箱） */
+export async function sendResetPasswordCode(email: string): Promise<SendEmailCodeResult> {
+  return api.post<SendEmailCodeResult>('/auth/password/send-code', { email }, false)
+}
+
+/** 通过邮箱验证码重置登录密码 */
+export async function resetPassword(payload: {
+  email: string
+  code: string
+  password: string
+  password_confirmation: string
+}): Promise<null> {
+  return api.post<null>('/auth/password/reset', payload, false)
+}
+
 /** 注册（成功后后端直接发 token，等于已登录） */
 export async function register(payload: RegisterPayload): Promise<AuthResult> {
   const data = await api.post<AuthResult>('/auth/register', payload, false)

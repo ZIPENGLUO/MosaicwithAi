@@ -159,6 +159,6 @@ export const api = {
             autoRedirect,
             headers: { 'Content-Type': 'multipart/form-data' }
         } as RequestOptions) as unknown as Promise<T>,
-    blob: (url: string, autoRedirect = true) =>
-        http.get(url, { responseType: 'blob', autoRedirect } as RequestOptions) as unknown as Promise<Blob>
+    blob: (url: string, params?: Record<string, any>, autoRedirect = true) =>
+        http.get(url, { params, responseType: 'blob', autoRedirect } as RequestOptions) as unknown as Promise<Blob>
 }

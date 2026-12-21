@@ -72,6 +72,7 @@ export interface OcrConfirmPayload {
   occurred_at: string
   merchant?: string | null
   note?: string | null
+  force_duplicate?: boolean
 }
 
 export const ocrApi = {

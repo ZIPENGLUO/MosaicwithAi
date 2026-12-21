@@ -125,6 +125,32 @@
       </div>
     </div>
 
+    <!-- 外部视觉识别隐私告知与授权勾选栏 -->
+    <div
+      class="px-4 py-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs transition-colors"
+      :class="consentWarning
+        ? 'bg-error-container/50 border-error text-on-error-container'
+        : 'bg-surface-container-lowest border-surface-container text-on-surface-variant'"
+    >
+      <label class="flex items-start gap-2.5 cursor-pointer select-none leading-relaxed">
+        <input
+          v-model="uploadConsent"
+          type="checkbox"
+          class="mt-0.5 w-4 h-4 accent-primary shrink-0 cursor-pointer"
+          @change="consentWarning = false; if (uploadConsent && pageError.includes('隐私告知')) pageError = ''"
+        />
+        <span>
+          我已知悉并同意：上传的票据图像将发送至外部视觉识别服务进行文字转写（后续文本会在本地完成手机号/卡号/邮箱脱敏后再送入大模型结构化解析）。
+        </span>
+      </label>
+      <router-link
+        to="/bills"
+        class="shrink-0 font-semibold text-primary hover:underline no-underline whitespace-nowrap"
+      >
+        不愿上传？前往手动记账 →
+      </router-link>
+    </div>
+
     <!-- 重复票据 409 拦截提醒 -->
     <div
       v-if="duplicateNotice"
@@ -405,7 +431,7 @@
             <span>{{ formError }}</span>
           </div>
 
-          <form class="flex flex-col gap-3.5" @submit.prevent="handleConfirm">
+          <form class="flex flex-col gap-3.5" @submit.prevent="handleConfirm(false)">
             <!-- 收支类型切换 -->
             <div>
               <label class="text-xs font-medium text-on-surface-variant block mb-1.5">收支类型</label>
@@ -551,6 +577,50 @@
               />
             </div>
 
+            <!-- 重复入账 409 软提示 -->
+            <div
+              v-if="confirmDuplicateWarning"
+              class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs flex flex-col gap-2.5"
+            >
+              <div class="flex items-start gap-2 text-amber-900">
+                <span class="material-symbols-outlined text-base text-amber-700 shrink-0 mt-0.5">warning</span>
+                <div>
+                  <div class="font-semibold">{{ confirmDuplicateWarning.message }}</div>
+                  <div class="text-[11px] text-amber-800/90 mt-0.5">以下是当前账本中匹配到的已有流水：</div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-1.5 max-h-28 overflow-y-auto">
+                <div
+                  v-for="dup in confirmDuplicateWarning.transactions"
+                  :key="dup.id"
+                  class="px-2.5 py-1.5 rounded-lg bg-white border border-amber-200 flex items-center justify-between gap-2 text-[11px]"
+                >
+                  <div class="min-w-0">
+                    <div class="font-semibold text-on-surface truncate">{{ dup.merchant || dup.category || '未命名流水' }}</div>
+                    <div class="text-on-surface-variant font-mono">{{ dup.occurred_at.slice(0, 16) }} · {{ dup.category || '未分类' }} · {{ dup.account || '未知账户' }}</div>
+                  </div>
+                  <span class="font-amount-table font-bold text-primary shrink-0">¥{{ Number(dup.amount).toFixed(2) }}</span>
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-medium hover:bg-amber-100/60 cursor-pointer"
+                  @click="router.push('/bills')"
+                >
+                  去账目明细核对
+                </button>
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-lg bg-amber-700 text-white font-semibold hover:bg-amber-800 cursor-pointer disabled:opacity-60"
+                  :disabled="confirming"
+                  @click="handleConfirm(true)"
+                >
+                  确认非重复，仍然入账
+                </button>
+              </div>
+            </div>
+
             <!-- 提交与丢弃 -->
             <div class="pt-2 border-t border-surface-container flex items-center justify-between gap-3">
               <button
@@ -630,6 +700,19 @@ const confirming = ref(false)
 const deletingId = ref<number | null>(null)
 const pageError = ref('')
 const formError = ref('')
+const uploadConsent = ref(false)
+const consentWarning = ref(false)
+const confirmDuplicateWarning = ref<{
+  message: string
+  transactions: Array<{
+    id: number
+    amount: number
+    occurred_at: string
+    merchant: string | null
+    category: string | null
+    account: string | null
+  }>
+} | null>(null)
 
 const drafts = ref<OcrAttachmentRecord[]>([])
 const stats = ref<OcrDraftStats>({
@@ -760,6 +843,7 @@ function matchBestAccount(hint?: string | null): string {
 
 function syncFormFromDraft(draft: OcrAttachmentRecord | null) {
   formError.value = ''
+  confirmDuplicateWarning.value = null
   if (!draft) {
     form.type = 'expense'
     form.merchant = ''
@@ -803,6 +887,13 @@ function selectDraft(draft: OcrAttachmentRecord) {
   syncFormFromDraft(draft)
   void ensurePreviewLoaded(draft)
 }
+
+watch(
+  () => [form.type, form.amount, form.merchant, form.occurred_at],
+  () => {
+    confirmDuplicateWarning.value = null
+  }
+)
 
 watch(
   () => form.type,
@@ -855,8 +946,16 @@ async function loadDrafts() {
   }
 }
 
+function ensureUploadConsent(): boolean {
+  if (uploadConsent.value) return true
+  consentWarning.value = true
+  pageError.value = '上传票据前请先阅读并勾选下方隐私告知；若不愿上传票据图像，可直接前往手动记账。'
+  return false
+}
+
 function triggerFilePicker() {
   if (uploading.value || !ledgerStore.currentLedgerId) return
+  if (!ensureUploadConsent()) return
   fileInputRef.value?.click()
 }
 
@@ -869,6 +968,7 @@ function onFileSelected(ev: Event) {
 
 function onFileDrop(ev: DragEvent) {
   isDragging.value = false
+  if (!ensureUploadConsent()) return
   const file = ev.dataTransfer?.files?.[0]
   if (file) void processSelectedFile(file)
 }
@@ -982,10 +1082,11 @@ function appendItemsToNote() {
   form.note = form.note ? `${form.note}；${lineText}` : lineText
 }
 
-async function handleConfirm() {
+async function handleConfirm(forceDuplicate = false) {
   const ledgerId = ledgerStore.currentLedgerId
   if (!ledgerId || !activeDraft.value) return
   formError.value = ''
+  if (!forceDuplicate) confirmDuplicateWarning.value = null
 
   const amt = Number(form.amount)
   if (!Number.isFinite(amt) || amt <= 0) {
@@ -1011,9 +1112,11 @@ async function handleConfirm() {
       category_id: Number(form.category_id),
       occurred_at: toApiDateTime(form.occurred_at),
       merchant: form.merchant || null,
-      note: form.note || null
+      note: form.note || null,
+      force_duplicate: forceDuplicate
     })
 
+    confirmDuplicateWarning.value = null
     if (previewCache[draftId]) {
       URL.revokeObjectURL(previewCache[draftId])
       delete previewCache[draftId]
@@ -1023,6 +1126,15 @@ async function handleConfirm() {
     window.dispatchEvent(new Event('transactions-updated'))
     await loadDrafts()
   } catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      confirmDuplicateWarning.value = {
+        message: e.message,
+        transactions: Array.isArray(e.data?.data?.duplicate_transactions)
+          ? e.data.data.duplicate_transactions
+          : []
+      }
+      return
+    }
     formError.value = e instanceof Error ? e.message : '确认入账失败'
   } finally {
     confirming.value = false
