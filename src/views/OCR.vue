@@ -1,20 +1,20 @@
 <template>
   <div class="p-4 sm:p-6 max-w-[1440px] mx-auto flex flex-col gap-5 text-on-surface">
     <!-- 1. 顶部标题与操作栏 -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div>
-        <div class="flex items-center gap-2.5">
-          <h1 class="font-headline-sm text-2xl font-bold text-on-surface tracking-tight">智能票据识别</h1>
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-fixed text-on-primary-fixed-variant">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="font-headline-sm text-2xl font-bold text-on-surface tracking-tight whitespace-nowrap">智能票据识别</h1>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-fixed text-on-primary-fixed-variant whitespace-nowrap">
             OCR + Qwen4 大模型
           </span>
         </div>
-        <p class="text-xs text-on-surface-variant mt-1">
+        <p class="text-xs text-on-surface-variant mt-1 leading-relaxed">
           支持消费小票、支付截图及 PDF 电子发票：本地完成敏感信息脱敏后，由视觉与语义大模型提取并经人工确认入账。
         </p>
       </div>
 
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
         <input
           ref="fileInputRef"
           type="file"
@@ -24,20 +24,20 @@
         />
         <button
           type="button"
-          class="px-3.5 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer"
+          class="px-3.5 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
           :disabled="loadingDrafts"
           @click="loadDrafts"
         >
-          <span class="material-symbols-outlined text-base" :class="{ 'animate-spin': loadingDrafts }">refresh</span>
+          <span class="material-symbols-outlined text-base shrink-0" :class="{ 'animate-spin': loadingDrafts }">refresh</span>
           <span>刷新队列</span>
         </button>
         <button
           type="button"
-          class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-60"
+          class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
           :disabled="uploading || !ledgerStore.currentLedgerId"
           @click="triggerFilePicker"
         >
-          <span class="material-symbols-outlined text-base">upload_file</span>
+          <span class="material-symbols-outlined text-base shrink-0">upload_file</span>
           <span>{{ uploading ? '识别处理中...' : '上传票据 / PDF 发票' }}</span>
         </button>
       </div>
@@ -45,44 +45,45 @@
 
     <!-- 2. 顶部真实统计 KPI 栏 -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-      <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container flex items-center justify-between">
-        <div>
-          <span class="text-xs text-on-surface-variant block">待核对草稿</span>
-          <span class="font-amount-display text-2xl font-bold text-on-surface mt-0.5 block">{{ stats.pending_count }}</span>
+      <div class="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xs flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <span class="text-xs text-on-surface-variant block whitespace-nowrap">待核对草稿</span>
+          <span class="font-amount-display text-2xl font-bold text-on-surface mt-0.5 block leading-tight">{{ stats.pending_count }}</span>
         </div>
-        <div class="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed flex items-center justify-center">
+        <div class="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed flex items-center justify-center shrink-0">
           <span class="material-symbols-outlined">pending_actions</span>
         </div>
       </div>
 
-      <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container flex items-center justify-between">
-        <div>
-          <span class="text-xs text-on-surface-variant block">今日确认入账</span>
-          <span class="font-amount-display text-2xl font-bold text-secondary mt-0.5 block">{{ stats.confirmed_today_count }}</span>
+      <div class="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xs flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <span class="text-xs text-on-surface-variant block whitespace-nowrap">今日确认入账</span>
+          <span class="font-amount-display text-2xl font-bold text-secondary mt-0.5 block leading-tight">{{ stats.confirmed_today_count }}</span>
         </div>
-        <div class="w-10 h-10 rounded-xl bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center">
+        <div class="w-10 h-10 rounded-xl bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center shrink-0">
           <span class="material-symbols-outlined">task_alt</span>
         </div>
       </div>
 
-      <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container flex items-center justify-between">
-        <div>
-          <span class="text-xs text-on-surface-variant block">累计 OCR 入账</span>
-          <span class="font-amount-display text-2xl font-bold text-on-surface mt-0.5 block">{{ stats.confirmed_total_count }}</span>
+      <div class="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xs flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <span class="text-xs text-on-surface-variant block whitespace-nowrap">累计 OCR 入账</span>
+          <span class="font-amount-display text-2xl font-bold text-on-surface mt-0.5 block leading-tight">{{ stats.confirmed_total_count }}</span>
         </div>
-        <div class="w-10 h-10 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center">
+        <div class="w-10 h-10 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center shrink-0">
           <span class="material-symbols-outlined">receipt_long</span>
         </div>
       </div>
 
-      <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container flex items-center justify-between">
-        <div>
-          <span class="text-xs text-on-surface-variant block">本地隐私脱敏保护</span>
-          <span class="text-sm font-semibold text-primary mt-1 block">
-            {{ totalRedactedFields > 0 ? `当前票据已拦截 ${totalRedactedFields} 处敏感信息` : '上传后自动过滤手机/卡号/邮箱' }}
+      <div class="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xs flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <span class="text-xs text-on-surface-variant block whitespace-nowrap">本地隐私脱敏保护</span>
+          <span class="text-base font-bold text-primary mt-0.5 block leading-tight whitespace-nowrap">
+            {{ totalRedactedFields > 0 ? `已拦截 ${totalRedactedFields} 处敏感信息` : '自动脱敏已开启' }}
           </span>
+          <span class="text-[11px] text-on-surface-variant mt-0.5 block truncate">过滤手机 / 卡号 / 邮箱</span>
         </div>
-        <div class="w-10 h-10 rounded-xl bg-surface-container-high text-primary flex items-center justify-center">
+        <div class="w-10 h-10 rounded-xl bg-surface-container-high text-primary flex items-center justify-center shrink-0">
           <span class="material-symbols-outlined">shield_lock</span>
         </div>
       </div>
@@ -90,7 +91,7 @@
 
     <!-- 3. 拖拽上传与状态反馈区 -->
     <div
-      class="rounded-2xl border-2 border-dashed transition-all p-5 flex flex-col sm:flex-row items-center justify-between gap-4 cursor-pointer"
+      class="rounded-2xl border-2 border-dashed transition-all p-5 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4 cursor-pointer"
       :class="isDragging
         ? 'border-primary bg-primary-fixed/30'
         : 'border-surface-container-highest bg-surface-container-lowest hover:border-primary/60'"
@@ -99,40 +100,40 @@
       @drop.prevent="onFileDrop"
       @click="triggerFilePicker"
     >
-      <div class="flex items-center gap-3.5">
+      <div class="flex items-center gap-3.5 min-w-0 flex-1">
         <div class="w-12 h-12 rounded-2xl bg-primary-fixed text-on-primary-fixed flex items-center justify-center shrink-0">
           <span class="material-symbols-outlined text-2xl">
             {{ uploading ? 'progress_activity' : 'document_scanner' }}
           </span>
         </div>
-        <div>
+        <div class="min-w-0">
           <div class="text-sm font-semibold text-on-surface">
             <template v-if="uploading">{{ uploadStageText || '正在识别票据内容...' }}</template>
             <template v-else>点击或将小票截图、购物清单、PDF 电子发票拖入此处</template>
           </div>
-          <div class="text-xs text-on-surface-variant mt-0.5">
+          <div class="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
             支持 JPG / PNG / WEBP / PDF（首页自动转为高清 PNG），单文件 ≤ 10MB，图片分辨率 ≥ 100×100
           </div>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0 text-xs text-on-surface-variant">
-        <span class="px-2.5 py-1 rounded-lg bg-surface-container-low">1. 视觉识别</span>
-        <span class="material-symbols-outlined text-xs">arrow_forward</span>
-        <span class="px-2.5 py-1 rounded-lg bg-surface-container-low">2. PII 脱敏</span>
-        <span class="material-symbols-outlined text-xs">arrow_forward</span>
-        <span class="px-2.5 py-1 rounded-lg bg-surface-container-low">3. 核对入账</span>
+      <div class="flex flex-wrap items-center gap-2 shrink-0 text-xs text-on-surface-variant">
+        <span class="px-2.5 py-1 rounded-lg bg-surface-container-low whitespace-nowrap">1. 视觉识别</span>
+        <span class="material-symbols-outlined text-xs shrink-0">arrow_forward</span>
+        <span class="px-2.5 py-1 rounded-lg bg-surface-container-low whitespace-nowrap">2. PII 脱敏</span>
+        <span class="material-symbols-outlined text-xs shrink-0">arrow_forward</span>
+        <span class="px-2.5 py-1 rounded-lg bg-surface-container-low whitespace-nowrap">3. 核对入账</span>
       </div>
     </div>
 
     <!-- 外部视觉识别隐私告知与授权勾选栏 -->
     <div
-      class="px-4 py-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs transition-colors"
+      class="px-4 py-3 rounded-xl border flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-3 sm:gap-4 text-xs transition-colors"
       :class="consentWarning
         ? 'bg-error-container/50 border-error text-on-error-container'
-        : 'bg-surface-container-lowest border-surface-container text-on-surface-variant'"
+        : 'bg-surface-container-lowest border-outline-variant/30 text-on-surface-variant'"
     >
-      <label class="flex items-start gap-2.5 cursor-pointer select-none leading-relaxed">
+      <label class="flex items-start gap-2.5 cursor-pointer select-none leading-relaxed min-w-0 flex-1">
         <input
           v-model="uploadConsent"
           type="checkbox"
@@ -214,22 +215,22 @@
     </div>
 
     <!-- 4. 主工作区：左侧队列 + 中间凭证/OCR检查 + 右侧核对表单 -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
       <!-- 左侧：待确认票据草稿队列 -->
-      <div class="lg:col-span-3 rounded-2xl bg-surface-container-lowest border border-surface-container p-4 flex flex-col gap-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-bold text-on-surface">待确认草稿队列</h2>
-          <span class="text-xs text-on-surface-variant">{{ drafts.length }} 条</span>
+      <div class="lg:col-span-3 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xs p-5 flex flex-col gap-3.5 min-h-[360px] h-full">
+        <div class="pb-3 border-b border-surface-container-low flex items-center justify-between gap-2 shrink-0 min-h-[32px]">
+          <h2 class="text-sm font-bold text-on-surface whitespace-nowrap">待确认草稿队列</h2>
+          <span class="px-2 py-0.5 rounded-full bg-surface-container-low text-[11px] font-semibold text-on-surface-variant whitespace-nowrap shrink-0">{{ drafts.length }} 条</span>
         </div>
 
-        <div v-if="loadingDrafts" class="py-10 text-center text-xs text-on-surface-variant">
+        <div v-if="loadingDrafts" class="flex-1 flex items-center justify-center py-8 text-xs text-on-surface-variant">
           正在加载待确认票据...
         </div>
 
-        <div v-else-if="drafts.length === 0" class="py-10 text-center flex flex-col items-center gap-2 text-on-surface-variant">
-          <span class="material-symbols-outlined text-3xl opacity-50">inbox</span>
-          <span class="text-xs">当前没有待处理的票据草稿</span>
-          <span class="text-[11px] opacity-75">上传图片或 PDF 发票即可自动开始识别</span>
+        <div v-else-if="drafts.length === 0" class="flex-1 flex flex-col items-center justify-center text-center px-3 py-8 gap-2 text-on-surface-variant">
+          <span class="material-symbols-outlined text-3xl text-outline-variant">inbox</span>
+          <span class="text-xs font-medium text-on-surface-variant">暂无待确认草稿</span>
+          <span class="text-[11px] text-outline leading-relaxed">上传图片或 PDF 后自动加入队列</span>
         </div>
 
         <div v-else class="flex flex-col gap-2 max-h-[620px] overflow-y-auto pr-0.5">
@@ -275,13 +276,13 @@
       </div>
 
       <!-- 中间：凭证原图预览 & 脱敏/OCR 检验 -->
-      <div class="lg:col-span-4 rounded-2xl bg-surface-container-lowest border border-surface-container p-4 flex flex-col gap-3.5">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-bold text-on-surface">凭证预览与脱敏核验</h2>
-          <div v-if="activeDraft" class="flex items-center gap-1.5">
+      <div class="lg:col-span-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xs p-5 flex flex-col gap-3.5 min-h-[360px] h-full">
+        <div class="pb-3 border-b border-surface-container-low flex items-center justify-between gap-2 shrink-0 min-h-[32px]">
+          <h2 class="text-sm font-bold text-on-surface whitespace-nowrap">凭证预览与脱敏核验</h2>
+          <div v-if="activeDraft" class="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              class="px-2.5 py-1 rounded-lg bg-surface-container-high hover:bg-surface-container text-[11px] font-medium cursor-pointer disabled:opacity-50"
+              class="px-2.5 py-1 rounded-lg bg-surface-container-high hover:bg-surface-container text-[11px] font-medium cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
               :disabled="reparsing"
               title="复用已有 OCR 文本重新跑大模型分类与结构化"
               @click="handleReparse(false)"
@@ -290,7 +291,7 @@
             </button>
             <button
               type="button"
-              class="px-2.5 py-1 rounded-lg bg-surface-container-high hover:bg-surface-container text-[11px] font-medium cursor-pointer disabled:opacity-50"
+              class="px-2.5 py-1 rounded-lg bg-surface-container-high hover:bg-surface-container text-[11px] font-medium cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
               :disabled="reparsing"
               title="重新从图片跑视觉 OCR + 大模型"
               @click="handleReparse(true)"
@@ -300,8 +301,10 @@
           </div>
         </div>
 
-        <div v-if="!activeDraft" class="py-20 text-center text-xs text-on-surface-variant">
-          选择左侧票据草稿，或上方直接上传新票据以预览凭证与 OCR 文本
+        <div v-if="!activeDraft" class="flex-1 flex flex-col items-center justify-center text-center px-3 py-8 gap-2 text-on-surface-variant">
+          <span class="material-symbols-outlined text-3xl text-outline-variant">document_scanner</span>
+          <span class="text-xs font-medium text-on-surface-variant">等待选择票据凭证</span>
+          <span class="text-[11px] text-outline leading-relaxed">点选左侧草稿或上方上传新票据，即可预览原图与脱敏文本</span>
         </div>
 
         <template v-else>
@@ -367,7 +370,7 @@
               <div class="flex items-center gap-1 text-[11px]">
                 <button
                   type="button"
-                  class="px-2 py-0.5 rounded-md cursor-pointer"
+                  class="px-2 py-0.5 rounded-md cursor-pointer whitespace-nowrap shrink-0"
                   :class="ocrTextMode === 'redacted' ? 'bg-primary text-on-primary font-medium' : 'text-on-surface-variant hover:text-on-surface'"
                   @click="ocrTextMode = 'redacted'"
                 >
@@ -375,7 +378,7 @@
                 </button>
                 <button
                   type="button"
-                  class="px-2 py-0.5 rounded-md cursor-pointer"
+                  class="px-2 py-0.5 rounded-md cursor-pointer whitespace-nowrap shrink-0"
                   :class="ocrTextMode === 'raw' ? 'bg-primary text-on-primary font-medium' : 'text-on-surface-variant hover:text-on-surface'"
                   @click="ocrTextMode = 'raw'"
                 >
@@ -389,24 +392,26 @@
       </div>
 
       <!-- 右侧：结构化记账字段确认表单 -->
-      <div class="lg:col-span-5 rounded-2xl bg-surface-container-lowest border border-surface-container p-4 sm:p-5 flex flex-col gap-4">
-        <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-sm font-bold text-on-surface">人工核对与确认入账</h2>
-            <p class="text-[11px] text-on-surface-variant mt-0.5">
-              当前账本：<span class="font-semibold text-on-surface">{{ ledgerStore.currentLedger }}</span>
-            </p>
+      <div class="lg:col-span-5 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xs p-5 flex flex-col gap-3.5 min-h-[360px] h-full">
+        <div class="pb-3 border-b border-surface-container-low flex items-center justify-between gap-2 shrink-0 min-h-[32px]">
+          <h2 class="text-sm font-bold text-on-surface whitespace-nowrap">人工核对与确认入账</h2>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="px-2 py-0.5 rounded-full bg-surface-container-low text-[11px] font-medium text-on-surface-variant whitespace-nowrap">
+              {{ ledgerStore.currentLedger || '未选择账本' }}
+            </span>
+            <span
+              v-if="activeDraft?.ocr_result?.parsed?.confidence"
+              class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-primary-fixed text-on-primary-fixed-variant whitespace-nowrap"
+            >
+              把握度 {{ Math.round(activeDraft.ocr_result.parsed.confidence * 100) }}%
+            </span>
           </div>
-          <span
-            v-if="activeDraft?.ocr_result?.parsed?.confidence"
-            class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-primary-fixed text-on-primary-fixed-variant"
-          >
-            模型把握度 {{ Math.round(activeDraft.ocr_result.parsed.confidence * 100) }}%
-          </span>
         </div>
 
-        <div v-if="!activeDraft" class="py-20 text-center text-xs text-on-surface-variant">
-          选择或上传一张票据后，可在此核对分类、金额、支付渠道与时间，一键生成真实流水。
+        <div v-if="!activeDraft" class="flex-1 flex flex-col items-center justify-center text-center px-3 py-8 gap-2 text-on-surface-variant">
+          <span class="material-symbols-outlined text-3xl text-outline-variant">fact_check</span>
+          <span class="text-xs font-medium text-on-surface-variant">等待核对入账</span>
+          <span class="text-[11px] text-outline leading-relaxed">选中票据后可校对金额、分类、支付账户与时间，一键生成流水</span>
         </div>
 
         <template v-else>
@@ -625,7 +630,7 @@
             <div class="pt-2 border-t border-surface-container flex items-center justify-between gap-3">
               <button
                 type="button"
-                class="px-3 py-2 rounded-xl text-xs font-medium text-error hover:bg-error-container/50 transition-all cursor-pointer disabled:opacity-50"
+                class="px-3 py-2 rounded-xl text-xs font-medium text-error hover:bg-error-container/50 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                 :disabled="confirming || deletingId === activeDraft.id"
                 @click="handleDeleteDraft(activeDraft)"
               >
@@ -634,10 +639,10 @@
 
               <button
                 type="submit"
-                class="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-60"
+                class="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
                 :disabled="confirming"
               >
-                <span class="material-symbols-outlined text-base">check_circle</span>
+                <span class="material-symbols-outlined text-base shrink-0">check_circle</span>
                 <span>{{ confirming ? '正在入账...' : '确认无误并入账' }}</span>
               </button>
             </div>
