@@ -76,30 +76,30 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0">
       <!-- 左侧主展示区 (8列) -->
       <div class="lg:col-span-8 flex flex-col gap-6 justify-between">
-        <!-- 上半部：宽幅近30天收支动态趋势 (定死高度 400px，图表高度减少 50px 至 310px) -->
+        <!-- 上半部：宽幅收支动态趋势 -->
         <div
-          class="bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-outline-variant/30 flex flex-col justify-between h-[400px] shrink-0"
+          class="bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-outline-variant/30 flex flex-col justify-between min-h-[400px] shrink-0"
         >
-          <div class="flex items-center justify-between mb-2 shrink-0">
-            <div>
-              <div class="flex items-center gap-2.5">
-                <h3 class="font-headline-sm text-base lg:text-lg font-bold text-on-surface">收支动态走势</h3>
-                <span class="text-xs px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-mono"
+          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-3 shrink-0">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <h3 class="font-headline-sm text-base lg:text-lg font-bold text-on-surface whitespace-nowrap">收支动态走势</h3>
+                <span class="text-xs px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-mono whitespace-nowrap"
                   >Vision Analytics</span
                 >
               </div>
               <span class="font-label-sm text-xs text-on-surface-variant mt-0.5 block"
-                >每日收支情况</span
+                >{{ trendSubtitle }}</span
               >
             </div>
 
-            <div class="flex items-center gap-4">
+            <div class="flex flex-wrap items-center gap-2.5">
               <!-- 时间维度切换胶囊 -->
-              <div class="flex items-center bg-surface-container-low p-1 rounded-xl border border-outline-variant/20">
+              <div class="flex items-center bg-surface-container-low p-1 rounded-xl border border-outline-variant/20 shrink-0">
                 <button
                   v-for="range in rangeOptions"
                   :key="range.key"
-                  class="px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                  class="px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
                   :class="
                     activeRange === range.key
                       ? 'bg-primary-container text-on-primary shadow-sm'
@@ -112,44 +112,54 @@
                 </button>
               </div>
 
-              <!-- 图例 (点击可自由切换开启/关闭折线) -->
-              <div class="flex items-center gap-2 text-xs">
+              <!-- 图例 (点击可自由切换开启/关闭折线/柱形) -->
+              <div class="flex items-center gap-2 text-xs shrink-0">
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer select-none text-xs"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer select-none text-xs whitespace-nowrap"
                   :class="showNet ? 'bg-secondary-container/50 border-secondary/40 text-secondary font-bold' : 'bg-surface-container-low border-outline-variant/30 text-outline opacity-50 line-through'"
                   title="点击切换净收入折线与渐变投影"
                   @click="toggleSeries('净收入')"
                 >
-                  <span class="w-3 h-1 rounded" :class="showNet ? 'bg-secondary' : 'bg-outline'"></span>
+                  <span class="w-3 h-1 rounded shrink-0" :class="showNet ? 'bg-secondary' : 'bg-outline'"></span>
                   <span>净收入</span>
                 </button>
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer select-none text-xs"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer select-none text-xs whitespace-nowrap"
                   :class="showExpense ? 'bg-primary-fixed/40 border-primary/30 text-primary font-bold' : 'bg-surface-container-low border-outline-variant/30 text-outline opacity-50 line-through'"
-                  title="点击切换支出折线"
+                  title="点击切换支出数据"
                   @click="toggleSeries('支出')"
                 >
-                  <span class="w-3 h-1 rounded" :class="showExpense ? 'bg-primary' : 'bg-outline'"></span>
+                  <span class="w-3 h-1 rounded shrink-0" :class="showExpense ? 'bg-primary' : 'bg-outline'"></span>
                   <span>支出</span>
                 </button>
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer select-none text-xs"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer select-none text-xs whitespace-nowrap"
                   :class="showIncome ? 'bg-surface-container-high border-outline-variant/40 text-on-surface font-bold' : 'bg-surface-container-low border-outline-variant/30 text-outline opacity-50 line-through'"
-                  title="点击切换收入折线"
+                  title="点击切换收入数据"
                   @click="toggleSeries('收入')"
                 >
-                  <span class="w-3 h-1 border-b-2 border-dashed" :style="{ borderColor: showIncome ? '#55433d' : '#88726c' }"></span>
+                  <span class="w-3 h-1 border-b-2 border-dashed shrink-0" :style="{ borderColor: showIncome ? '#55433d' : '#88726c' }"></span>
                   <span>收入</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- ECharts 折线面积图容器 (高度由 360px 减 50px 至 310px，定死高度) -->
-          <div ref="trendChartRef" style="width: 100%; height: 310px; min-height: 310px"></div>
+          <!-- ECharts 动态趋势容器（保持非零尺寸，避免空态初始化失败） -->
+          <div class="relative flex-1 w-full min-h-[268px]">
+            <div ref="trendChartRef" class="w-full h-full min-h-[268px]"></div>
+            <div
+              v-if="!loading && !hasTrendData"
+              class="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-center pointer-events-none"
+            >
+              <span class="material-symbols-outlined text-3xl text-outline-variant">show_chart</span>
+              <span class="text-sm font-medium text-on-surface-variant">暂无收支走势数据</span>
+              <span class="text-xs text-outline">记下第一笔账目后，将自动从首日起绘制</span>
+            </div>
+          </div>
         </div>
 
         <!-- 下半部：同级并列的“预算执行监控”与“分类支出构成 (ECharts 环形图)” -->
@@ -158,19 +168,19 @@
           <div
             class="bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-outline-variant/30 flex flex-col justify-between h-full"
           >
-            <div class="flex items-center justify-between shrink-0 mb-2 gap-2">
-              <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-primary text-lg">track_changes</span>
-                <h3 class="font-headline-sm text-base font-bold text-on-surface">预算执行监控</h3>
+            <div class="flex flex-wrap items-center justify-between shrink-0 mb-2 gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="material-symbols-outlined text-primary text-lg shrink-0">track_changes</span>
+                <h3 class="font-headline-sm text-base font-bold text-on-surface whitespace-nowrap">预算执行监控</h3>
               </div>
-              <div class="flex items-center gap-2">
-                <span class="font-label-md text-xs text-on-surface-variant font-medium">
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-label-md text-xs text-on-surface-variant font-medium whitespace-nowrap">
                   {{ budgetMonthLabel }} (余 {{ budgetDaysRemaining }} 天)
                 </span>
                 <button
                   v-if="canManageBudget"
                   type="button"
-                  class="px-2.5 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors cursor-pointer"
+                  class="px-2.5 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                   @click="openBudgetModal"
                 >
                   配置预算
@@ -268,10 +278,10 @@
               <span class="font-label-md text-xs text-on-surface-variant font-medium">本月支出 ¥{{ money(summary.expense) }}</span>
             </div>
 
-            <div class="flex items-center justify-between gap-4 my-auto">
-              <!-- ECharts 饼图容器与中间指示器 (放大至 160px) -->
-              <div class="relative flex items-center justify-center shrink-0" style="width: 160px; height: 160px">
-                <div ref="pieChartRef" style="width: 160px; height: 160px"></div>
+            <div class="flex flex-wrap items-center justify-between gap-4 my-auto">
+              <!-- ECharts 饼图容器与中间指示器 -->
+              <div class="relative flex items-center justify-center shrink-0 mx-auto" style="width: 152px; height: 152px">
+                <div ref="pieChartRef" style="width: 152px; height: 152px"></div>
                 <!-- 环形中间动态响应指示 -->
                 <div
                   class="absolute flex flex-col items-center justify-center text-center leading-tight pointer-events-none select-none"
@@ -284,12 +294,12 @@
                 </div>
               </div>
 
-              <!-- 分类统计明细 (字体与间距全面增大) -->
-              <div class="flex flex-col gap-2 w-full text-xs">
+              <!-- 分类统计明细 -->
+              <div class="flex flex-col gap-2 flex-1 min-w-[160px] text-xs">
                 <div
                   v-for="cat in categoryList"
                   :key="cat.name"
-                  class="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-surface-container-low transition-colors cursor-pointer"
+                  class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-surface-container-low transition-colors cursor-pointer"
                   @mouseenter="focusCategory(cat)"
                   @mouseleave="resetCategory"
                 >
@@ -297,9 +307,9 @@
                     <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: cat.color }"></span>
                     <span class="truncate font-medium text-xs">{{ cat.name }}</span>
                   </span>
-                  <div class="flex items-center gap-2 shrink-0">
-                    <span class="font-amount-table font-bold text-xs">{{ cat.amount }}</span>
-                    <span class="font-amount-table text-xs text-on-surface-variant w-8 text-right font-medium">{{
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="font-amount-table font-bold text-xs whitespace-nowrap">{{ cat.amount }}</span>
+                    <span class="font-amount-table text-xs text-on-surface-variant w-auto min-w-[44px] text-right font-medium whitespace-nowrap">{{
                       cat.percent
                     }}</span>
                   </div>
@@ -377,7 +387,7 @@
             </div>
             <div class="flex items-center gap-1.5">
               <span
-                class="text-xs px-2.5 py-0.5 rounded-full font-semibold"
+                class="text-xs px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0"
                 :class="aiBadgeClass"
               >
                 {{ aiStatusBadge }}
@@ -593,6 +603,23 @@ const rangeOptions: { key: "30d" | "14d" | "7d"; label: string }[] = [
   { key: "7d", label: "近7天" },
 ];
 const activeRange = ref<"30d" | "14d" | "7d">("30d");
+const hasTrendData = computed(() => (dashboard.value?.trend?.length ?? 0) > 0);
+const trendSubtitle = computed(() => {
+  const meta = dashboard.value?.trend_meta;
+  if (!hasTrendData.value || meta?.mode === "empty") {
+    return "暂无收支记录 · 记下第一笔后从首日开始绘制";
+  }
+  if (meta?.mode === "from_first_day" && meta.start_date) {
+    return `自 ${meta.start_date.slice(5)} 首日记录起 · 共 ${meta.actual_days} 天`;
+  }
+  if (meta?.mode === "historical_fallback" && meta.start_date && meta.end_date) {
+    return `近 ${meta.requested_days} 天无记录 · 已展示最近活跃期 (${meta.start_date} ~ ${meta.end_date})`;
+  }
+  if (meta?.start_date && meta.end_date) {
+    return `每日收支情况（${meta.start_date.slice(5)} ~ ${meta.end_date.slice(5)}）`;
+  }
+  return "每日收支情况";
+});
 
 // 环形图当前激活项目指示
 const activeCategory = ref({
@@ -871,12 +898,115 @@ const toggleSeries = (name: "净收入" | "支出" | "收入") => {
   trendChart?.dispatchAction({ type: "legendToggleSelect", name });
 };
 
-// 更新近30天/14天/7天走势图数据
+// 更新动态走势图数据（1~3天自动切换柱+折线清晰视图，4天及以上平滑面积曲线）
 const updateTrendChart = () => {
   if (!trendChart) return;
   const points = dashboard.value?.trend ?? [];
-  const currentData = { dates: points.map(p => p.date.slice(5)), incomes: points.map(p => p.income), expenses: points.map(p => p.expense) };
-  const netIncomes = currentData.incomes.map((inc, i) => Math.round((inc - currentData.expenses[i]) * 10) / 10);
+  if (points.length === 0) {
+    trendChart.clear();
+    return;
+  }
+  const currentData = {
+    dates: points.map((p) => p.date.slice(5)),
+    incomes: points.map((p) => p.income),
+    expenses: points.map((p) => p.expense),
+  };
+  const netIncomes = currentData.incomes.map((inc, i) => Math.round((inc - currentData.expenses[i]) * 100) / 100);
+  const isCompact = points.length <= 3;
+
+  const series = isCompact
+    ? [
+        {
+          name: "支出",
+          type: "bar",
+          barMaxWidth: 34,
+          barGap: "24%",
+          itemStyle: { color: "#d97757", borderRadius: [6, 6, 0, 0] },
+          label: {
+            show: true,
+            position: "top",
+            color: "#99462a",
+            fontSize: 11,
+            fontFamily: "'JetBrains Mono', monospace",
+            formatter: (p: any) => (Number(p.value) > 0 ? `¥${Number(p.value).toLocaleString()}` : ""),
+          },
+          data: currentData.expenses,
+          z: 3,
+        },
+        {
+          name: "收入",
+          type: "bar",
+          barMaxWidth: 34,
+          itemStyle: { color: "#55433d", borderRadius: [6, 6, 0, 0] },
+          label: {
+            show: true,
+            position: "top",
+            color: "#55433d",
+            fontSize: 11,
+            fontFamily: "'JetBrains Mono', monospace",
+            formatter: (p: any) => (Number(p.value) > 0 ? `¥${Number(p.value).toLocaleString()}` : ""),
+          },
+          data: currentData.incomes,
+          z: 3,
+        },
+        {
+          name: "净收入",
+          type: "line",
+          smooth: 0.25,
+          showSymbol: true,
+          symbol: "circle",
+          symbolSize: 9,
+          itemStyle: { color: "#2e6945", borderColor: "#ffffff", borderWidth: 2 },
+          lineStyle: { width: 2.5, color: "#2e6945" },
+          data: netIncomes,
+          z: 4,
+        },
+      ]
+    : [
+        {
+          name: "净收入",
+          type: "line",
+          smooth: 0.3,
+          showSymbol: points.length <= 10,
+          symbolSize: 7,
+          itemStyle: { color: "#2e6945" },
+          lineStyle: { width: 3, color: "#2e6945" },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: "rgba(46, 105, 69, 0.32)" },
+              { offset: 0.65, color: "rgba(46, 105, 69, 0.08)" },
+              { offset: 1, color: "rgba(46, 105, 69, 0.0)" },
+            ]),
+          },
+          data: netIncomes,
+          z: 2,
+        },
+        {
+          name: "支出",
+          type: "line",
+          smooth: 0.3,
+          showSymbol: points.length <= 10,
+          symbolSize: 7,
+          itemStyle: { color: "#99462a" },
+          lineStyle: { width: 2.6, color: "#99462a" },
+          data: currentData.expenses,
+          z: 3,
+        },
+        {
+          name: "收入",
+          type: "line",
+          smooth: 0.3,
+          showSymbol: points.length <= 10,
+          itemStyle: { color: "#55433d" },
+          lineStyle: {
+            width: 2.2,
+            color: "#55433d",
+            type: "dashed",
+          },
+          data: currentData.incomes,
+          z: 3,
+        },
+      ];
 
   trendChart.setOption(
     {
@@ -890,10 +1020,10 @@ const updateTrendChart = () => {
         },
       },
       grid: {
-        top: 30,
+        top: 28,
         right: 20,
-        bottom: 28,
-        left: 54,
+        bottom: 30,
+        left: 56,
         containLabel: false,
       },
       tooltip: {
@@ -935,7 +1065,7 @@ const updateTrendChart = () => {
       xAxis: {
         type: "category",
         data: currentData.dates,
-        boundaryGap: false,
+        boundaryGap: isCompact || points.length <= 6,
         axisLine: { lineStyle: { color: "#f0edeb" } },
         axisTick: { show: false },
         axisLabel: {
@@ -954,57 +1084,13 @@ const updateTrendChart = () => {
           },
         },
         axisLabel: {
-          formatter: "¥{value}",
+          formatter: (val: number) => (val < 0 ? `-¥${Math.abs(val)}` : `¥${val}`),
           color: "#88726c",
           fontSize: 11,
           fontFamily: "'JetBrains Mono', monospace",
         },
       },
-      series: [
-        {
-          name: "净收入",
-          type: "line",
-          smooth: 0.45,
-          showSymbol: false,
-          symbolSize: 7,
-          itemStyle: { color: "#2e6945" },
-          lineStyle: { width: 3, color: "#2e6945" },
-          areaStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: "rgba(46, 105, 69, 0.32)" },
-              { offset: 0.65, color: "rgba(46, 105, 69, 0.08)" },
-              { offset: 1, color: "rgba(46, 105, 69, 0.0)" },
-            ]),
-          },
-          data: netIncomes,
-          z: 2,
-        },
-        {
-          name: "支出",
-          type: "line",
-          smooth: 0.45,
-          showSymbol: false,
-          symbolSize: 7,
-          itemStyle: { color: "#99462a" },
-          lineStyle: { width: 2.6, color: "#99462a" },
-          data: currentData.expenses,
-          z: 3,
-        },
-        {
-          name: "收入",
-          type: "line",
-          smooth: 0.45,
-          showSymbol: false,
-          itemStyle: { color: "#55433d" },
-          lineStyle: {
-            width: 2.2,
-            color: "#55433d",
-            type: "dashed",
-          },
-          data: currentData.incomes,
-          z: 3,
-        },
-      ],
+      series,
     },
     true,
   );
