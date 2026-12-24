@@ -271,7 +271,9 @@
                   <input
                     type="checkbox"
                     :checked="selectedRowIds.includes(item.id)"
-                    class="row-checkbox w-3.5 h-3.5 rounded text-primary accent-primary focus:ring-0 cursor-pointer"
+                    :disabled="item.readonly"
+                    :title="item.readonly ? '成员个人账本同步的流水，仅可查看' : undefined"
+                    class="row-checkbox w-3.5 h-3.5 rounded text-primary accent-primary focus:ring-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
                     @change="toggleSelectRow(item.id)"
                   />
                 </td>
@@ -379,7 +381,14 @@
 
                 <!-- 操作 -->
                 <td class="py-2 pr-4 pl-2 text-right whitespace-nowrap">
-                  <div class="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+                  <span
+                    v-if="item.readonly"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm"
+                    title="来自成员个人账本的授权同步流水，需在对方个人账本中修改"
+                  >
+                    个人同步
+                  </span>
+                  <div v-else class="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
                     <button
                       class="p-1 rounded text-on-surface-variant hover:text-primary hover:bg-surface-container transition-all cursor-pointer"
                       title="编辑详情"
@@ -896,7 +905,11 @@
         </div>
 
         <div class="px-5 py-3 bg-surface-container-low flex items-center justify-between border-t border-surface-container">
+          <span v-if="activeBill.readonly" class="text-on-surface-variant text-xs">
+            来自成员个人账本的授权同步流水，仅可查看
+          </span>
           <button
+            v-else
             class="text-error hover:underline text-xs font-medium cursor-pointer"
             type="button"
             @click="deleteBill(activeBill.id); detailDialog = false"
@@ -905,6 +918,7 @@
           </button>
           <div class="flex items-center gap-2">
             <button
+              v-if="!activeBill.readonly"
               class="px-3.5 py-1.5 rounded-xl bg-surface-container-high text-on-surface hover:bg-surface-container font-label-md text-xs cursor-pointer"
               type="button"
               @click="editActiveBill"
@@ -988,6 +1002,8 @@ interface BillDetailItem {
   icon?: string
   remark?: string
   subItems?: SubItem[]
+  /** 来自成员个人账本的授权同步流水：只读，不可编辑/删除/勾选 */
+  readonly?: boolean
 }
 
 // 筛选项配置
@@ -1065,7 +1081,8 @@ function mapBill(t: TransactionRecord): BillDetailItem {
     occurredAt: date.slice(0, 19), categoryId: t.category_id ?? null, accountId: t.account_id ?? null,
     createdBy: t.created_by, avatar: t.creator?.avatar || undefined,
     member: t.creator?.name || '未知用户', amount: Number(t.amount), type: t.type === 'income' ? '收入' : '支出',
-    account: t.account?.name || '已删除', remark: t.note || '', voucher: t.attachments?.[0] ? (t.source === 'ocr' ? 'OCR票据' : '凭证附件') : '', attachment: t.attachments?.[0] ? { id: t.attachments[0].id, original_name: t.attachments[0].original_name, mime_type: t.attachments[0].mime_type } : null }
+    account: t.account?.name || '已删除', remark: t.note || '', voucher: t.attachments?.[0] ? (t.source === 'ocr' ? 'OCR票据' : '凭证附件') : '', attachment: t.attachments?.[0] ? { id: t.attachments[0].id, original_name: t.attachments[0].original_name, mime_type: t.attachments[0].mime_type } : null,
+    readonly: !!t.from_personal_sync }
 }
 async function loadBills() {
   const version = ++loadVersion, ledgerId = ledgerStore.currentLedgerId
@@ -1254,7 +1271,8 @@ const accountExpenseInsights = computed(() => {
 
 // 勾选批量操作
 const isAllSelected = computed(() => {
-  return paginatedBills.value.length > 0 && paginatedBills.value.every(b => selectedRowIds.value.includes(b.id))
+  const selectable = paginatedBills.value.filter(b => !b.readonly)
+  return selectable.length > 0 && selectable.every(b => selectedRowIds.value.includes(b.id))
 })
 
 const toggleSelectAll = () => {
@@ -1262,7 +1280,7 @@ const toggleSelectAll = () => {
     const pageIds = paginatedBills.value.map(b => b.id)
     selectedRowIds.value = selectedRowIds.value.filter(id => !pageIds.includes(id))
   } else {
-    paginatedBills.value.forEach(b => {
+    paginatedBills.value.filter(b => !b.readonly).forEach(b => {
       if (!selectedRowIds.value.includes(b.id)) {
         selectedRowIds.value.push(b.id)
       }
@@ -1456,6 +1474,7 @@ const editActiveBill = () => {
 }
 
 const openEditDialog = async (item: BillDetailItem) => {
+  if (item.readonly) { showToast('这是成员个人账本同步的流水，请在对方个人账本中修改'); return }
   editingBillId.value = Number(item.id)
   editingOriginalAccountHint.value = ''
   newForm.type = item.type

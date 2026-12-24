@@ -25,6 +25,8 @@ export interface TransactionRecord extends TransactionPayload {
   category: { id: number; name: string; parent_id: number } | null
   creator: { id: number; name: string; avatar?: string | null } | null
   attachments?: TransactionAttachmentBrief[]
+  /** 共享团队账本中，来自成员个人账本的授权同步流水（只读） */
+  from_personal_sync?: boolean
 }
 export interface TransactionExportFilters {
   from?: string
